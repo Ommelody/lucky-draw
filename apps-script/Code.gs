@@ -12,7 +12,7 @@
 const APP = {
   TITLE: 'LUCKY DRAW - GOLDEN NIGHT EDITION',
   SESSION_SEC: 21600,
-  DISPLAY_CACHE_SEC: 2,
+  CACHE_SEC: 20, // แคชถูกล้างทันทีเมื่อมีการเขียนผ่าน API; TTL นี้มีผลเฉพาะกรณีแก้ชีตด้วยมือ
   SHEETS: {
     CONFIG: 'Config',
     PARTICIPANTS: 'Participants',
@@ -71,7 +71,8 @@ function route_(req) {
     case 'addPrize': return addPrize(t, req.prize);
     case 'deletePrize': return deletePrize(t, req.prizeId);
     case 'checkIn': return checkInParticipant(t, req.code, req.value);
-    case 'draw': return drawWinner(t, req.prizeId, req.requestId);
+    case 'stage': return setStage(t, req.prizeId);
+    case 'draw': return drawWithStage_(t, req.prizeId, req.requestId);
     case 'cancelWinner': return cancelWinner(t, req.winnerId, req.reason);
     default: throw new Error('ไม่รู้จักคำสั่ง: ' + a);
   }
@@ -131,17 +132,24 @@ function randomPin_() {
 
 /* ============================ HELPERS ============================ */
 
+let SS_MEMO_ = null;
+const SHEET_MEMO_ = {};
+
 function getSS_() {
+  if (SS_MEMO_) return SS_MEMO_;
   const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  if (id) return SpreadsheetApp.openById(id);
+  if (id) { SS_MEMO_ = SpreadsheetApp.openById(id); return SS_MEMO_; }
   const active = SpreadsheetApp.getActiveSpreadsheet();
   if (!active) throw new Error('ไม่พบ Spreadsheet กรุณารัน setupSheets()');
+  SS_MEMO_ = active;
   return active;
 }
 
 function sheet_(name) {
+  if (SHEET_MEMO_[name]) return SHEET_MEMO_[name];
   const sh = getSS_().getSheetByName(name);
   if (!sh) throw new Error('ไม่พบชีต ' + name + ' กรุณารัน setupSheets()');
+  SHEET_MEMO_[name] = sh;
   return sh;
 }
 
@@ -180,7 +188,7 @@ function iso_(v) {
 }
 
 function invalidate_() {
-  CacheService.getScriptCache().remove('display_state');
+  CacheService.getScriptCache().removeAll(['display_state', 'ctrl_state']);
 }
 
 function shuffle_(arr) {
@@ -302,7 +310,12 @@ function publicState_(winnerLimit) {
 
 function getControllerData(token) {
   requireRole_(token, ['controller', 'admin']);
-  return publicState_(30);
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('ctrl_state');
+  if (hit) return JSON.parse(hit);
+  const s = publicState_(30);
+  try { cache.put('ctrl_state', JSON.stringify(s), APP.CACHE_SEC); } catch (e) { /* ใหญ่เกินแคช: ข้าม */ }
+  return s;
 }
 
 function getAdminData(token) {
@@ -322,7 +335,7 @@ function getAdminData(token) {
   return s;
 }
 
-/** หน้าจอโปรเจกเตอร์: ไม่ต้อง login, แคช 2 วินาทีเพื่อลดภาระ Sheets */
+/** หน้าจอโปรเจกเตอร์: ไม่ต้อง login; ข้อมูลแคชไว้ (ล้างเมื่อมีการเขียน) ส่วน stage อ่านสด */
 function getDisplayState(lastSeenWinnerId) {
   const cache = CacheService.getScriptCache();
   let base;
@@ -342,10 +355,58 @@ function getDisplayState(lastSeenWinnerId) {
       pool: shuffle_(s._poolNames.slice()).slice(0, 60),
       serverTime: s.serverTime
     };
-    cache.put('display_state', JSON.stringify(base), APP.DISPLAY_CACHE_SEC);
+    cache.put('display_state', JSON.stringify(base), APP.CACHE_SEC);
   }
+  base.stage = getStage_(); // อ่านสดทุกครั้ง (ไม่ผ่านแคชข้อมูล) เพื่อให้จอตอบสนองทันทีที่พิธีกรเลือก/กดสุ่ม
   base.hasNewWinner = !!(base.latestWinner && base.latestWinner.winner_id !== lastSeenWinnerId);
   return base;
+}
+
+/* ============================ STAGE (สิ่งที่จอ Display ควรแสดงตอนนี้) ============================ */
+
+function getStage_() {
+  const v = CacheService.getScriptCache().get('stage');
+  return v ? JSON.parse(v) : null;
+}
+
+function putStage_(obj) {
+  const old = getStage_();
+  obj.seq = (old ? old.seq : 0) + 1;
+  obj.at = Date.now();
+  CacheService.getScriptCache().put('stage', JSON.stringify(obj), 21600);
+  return obj;
+}
+
+function prizeInfo_(prizeId) {
+  const p = rows_(APP.SHEETS.PRIZES).filter(function (r) { return String(r.prize_id) === String(prizeId); })[0];
+  if (!p) throw new Error('ไม่พบรางวัลที่เลือก');
+  return { prize_id: String(p.prize_id), prize_name: String(p.prize_name), image_url: String(p.image_url || '') };
+}
+
+/** พิธีกรเลือกรางวัล: ให้จอ Display เปลี่ยนเป็น "รางวัลถัดไป" และเคลียร์ผู้โชคดีคนก่อน */
+function setStage(token, prizeId) {
+  requireRole_(token, ['controller', 'admin']);
+  const info = prizeInfo_(prizeId);
+  return putStage_({ phase: 'ready', prize_id: info.prize_id, prize_name: info.prize_name, image_url: info.image_url });
+}
+
+/** สุ่มพร้อมอัปเดต stage: จอเริ่มวนชื่อทันทีที่กด ไม่ต้องรอผลถูกบันทึกลงชีต */
+function drawWithStage_(token, prizeId, requestId) {
+  requireRole_(token, ['controller', 'admin']);
+  const prev = getStage_();
+  const info = (prev && prev.prize_id === String(prizeId))
+    ? { prize_id: prev.prize_id, prize_name: prev.prize_name, image_url: prev.image_url || '' }
+    : prizeInfo_(prizeId);
+  putStage_({ phase: 'drawing', prize_id: info.prize_id, prize_name: info.prize_name, image_url: info.image_url });
+  let w;
+  try {
+    w = drawWinner(token, prizeId, requestId);
+  } catch (e) {
+    putStage_({ phase: 'ready', prize_id: info.prize_id, prize_name: info.prize_name, image_url: info.image_url });
+    throw e;
+  }
+  putStage_({ phase: 'revealed', prize_id: info.prize_id, prize_name: info.prize_name, image_url: info.image_url, winner_id: w.winner_id });
+  return w;
 }
 
 /* ============================ ADMIN ACTIONS ============================ */
