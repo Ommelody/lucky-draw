@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - Golden Night Edition</title>
+<style>
+body{margin:0;background:radial-gradient(circle at 50% 0,#30230d,#100e0a 42%,#070707);color:#fffaf0;font-family:Arial,"Noto Sans Thai",sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:48px 20px}
+h1{color:#f3dc9a;letter-spacing:2px;text-align:center;font-size:clamp(30px,6vw,52px);margin:8px 0}
+.brand{text-align:center;color:#d9b45b;letter-spacing:4px;font-size:12px;font-weight:bold}
+.panel{background:#17130d;border:1px solid #493a1d;border-radius:18px;padding:20px;margin:16px 0}
+h2{color:#d9b45b;margin-top:0}li{margin:6px 0;line-height:1.6}p{line-height:1.7;color:#d8cdb2}
+a.btn{display:inline-block;background:linear-gradient(135deg,#f4dfa0,#b8872d);color:#171006;font-weight:700;padding:12px 18px;border-radius:12px;text-decoration:none;margin:6px 6px 0 0}
+a.btn.dark{background:#292116;color:#f3dc9a;border:1px solid #493a1d}
+code{background:#090807;padding:2px 6px;border-radius:6px;color:#f3dc9a}
+</style></head><body><main>
+<div class="brand">GOLDEN NIGHT EDITION</div><h1>LUCKY DRAW</h1>
+<p style="text-align:center">ระบบสุ่มจับรางวัลบน Google Apps Script + Google Sheets</p>
+<div class="panel"><h2>ภาพรวม</h2><ul>
+<li><b>Admin</b> นำเข้ารายชื่อ CSV, check-in, จัดการรางวัล, ยกเลิกผล</li>
+<li><b>Controller</b> พิธีกรเลือกรางวัลและกดสุ่มจากมือถือ</li>
+<li><b>Display</b> จอโปรเจกเตอร์ วนชื่อแล้วเฉลยพร้อมพลุกระดาษ</li></ul></div>
+<div class="panel"><h2>วิธีใช้งาน</h2>
+<p>ระบบนี้ทำงานบน Apps Script จึงรันบน GitHub Pages ตรง ๆ ไม่ได้ หน้านี้เป็นหน้าแนะนำ ให้นำโค้ดไปติดตั้งในบัญชี Google ของคุณ:</p>
+<ol><li>สร้าง Google Spreadsheet แล้วเปิด Extensions &gt; Apps Script</li>
+<li>วาง <code>Code.gs</code> และไฟล์ HTML ชื่อ <code>index</code> (จาก <code>index.html</code>)</li>
+<li>Run <code>setupSheets</code> แล้ว Deploy เป็น Web app</li>
+<li>เปิด <code>?page=admin</code>, <code>?page=controller</code>, <code>?page=display</code></li></ol>
+<a class="btn" href="https://github.com/Ommelody/lucky-draw">ซอร์สโค้ดบน GitHub</a>
+<a class="btn dark" href="https://github.com/Ommelody/lucky-draw#readme">คู่มือฉบับเต็ม</a></div>
+</main></body></html>
