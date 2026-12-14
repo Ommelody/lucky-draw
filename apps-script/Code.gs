@@ -1,11 +1,12 @@
 /**
- * LUCKY DRAW - GOLDEN NIGHT EDITION (v2)
- * Google Apps Script + Google Sheets
+ * LUCKY DRAW - GOLDEN NIGHT EDITION (v3: API + GitHub Pages)
+ * Google Sheets = ฐานข้อมูล, Apps Script = JSON API, หน้าเว็บอยู่บน GitHub Pages
  *
  * วิธีเริ่มต้น: ดู README.md
- * - วางไฟล์นี้ใน Code.gs และเพิ่มไฟล์ HTML ชื่อ index
+ * - สร้าง Google Spreadsheet > Extensions > Apps Script > วางไฟล์นี้ใน Code.gs
  * - Run setupSheets() หนึ่งครั้ง (ระบบจะสุ่ม PIN ให้และแสดงใน Execution log)
- * - Deploy > New deployment > Web app
+ * - Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone)
+ * - นำ URL ที่ลงท้าย /exec ไปใส่ในหน้าเว็บ (หน้าแรกของไซต์)
  */
 
 const APP = {
@@ -30,16 +31,50 @@ const APP = {
 
 /* ============================ WEB APP ============================ */
 
-function doGet(e) {
-  const page = (e && e.parameter && e.parameter.page) || 'controller';
-  const allowed = ['admin', 'controller', 'display'];
-  const view = allowed.indexOf(page) >= 0 ? page : 'controller';
-  const t = HtmlService.createTemplateFromFile('index');
-  t.page = view;
-  t.appTitle = APP.TITLE;
-  return t.evaluate()
-    .setTitle(APP.TITLE)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+/**
+ * JSON API สำหรับหน้าเว็บบน GitHub Pages
+ * - ทุกคำสั่งเรียกด้วย POST (Content-Type: text/plain เพื่อเลี่ยง CORS preflight)
+ *   body = {"action": "...", "token": "...", ...}
+ * - ตอบกลับ {"ok":true,"data":...} หรือ {"ok":false,"error":"..."}
+ * - GET ใช้ตรวจสอบว่า API ทำงาน (health check)
+ */
+function doGet() {
+  return json_({ ok: true, data: { service: 'lucky-draw-api', version: 3, title: APP.TITLE } });
+}
+
+function doPost(e) {
+  let res;
+  try {
+    const req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    res = { ok: true, data: route_(req) };
+  } catch (err) {
+    res = { ok: false, error: String((err && err.message) || err) };
+  }
+  return json_(res);
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function route_(req) {
+  const a = String(req.action || '');
+  const t = req.token;
+  switch (a) {
+    case 'login': return login(req.pin, req.role);
+    case 'logout': return logout(t);
+    case 'display': return getDisplayState(String(req.lastSeen || ''));
+    case 'controllerData': return getControllerData(t);
+    case 'adminData': return getAdminData(t);
+    case 'setStatus': return setEventStatus(t, req.status);
+    case 'importParticipants': return importParticipants(t, req.data);
+    case 'addPrize': return addPrize(t, req.prize);
+    case 'deletePrize': return deletePrize(t, req.prizeId);
+    case 'checkIn': return checkInParticipant(t, req.code, req.value);
+    case 'draw': return drawWinner(t, req.prizeId, req.requestId);
+    case 'cancelWinner': return cancelWinner(t, req.winnerId, req.reason);
+    default: throw new Error('ไม่รู้จักคำสั่ง: ' + a);
+  }
 }
 
 /* ============================ SETUP ============================ */

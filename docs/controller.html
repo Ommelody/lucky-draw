@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - พิธีกร</title>
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<div id="toast" class="toast hidden"></div>
+
+<div id="loginBox" class="wrap hidden">
+  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1><p class="sub">ระบบควบคุมการจับรางวัล (พิธีกร)</p>
+  <div class="panel" style="max-width:430px;margin:30px auto">
+    <p id="noApi" class="note bad hidden">ยังไม่ได้ตั้งค่า API URL <a href="index.html">ไปตั้งค่าที่หน้าแรก</a></p>
+    <label for="pin">PIN พิธีกร</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="กรอก PIN">
+    <div class="row" style="margin-top:14px"><button class="gold" style="flex:1" onclick="doLogin('controller')">เข้าสู่ระบบ</button></div>
+  </div>
+</div>
+
+<div id="appBox" class="wrap hidden">
+  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1>
+  <p class="sub">ระบบสุ่มจับรางวัล • <span id="eventStatus" class="status">CONNECTING</span></p>
+  <div id="stats" class="grid"></div>
+
+  <div class="panel">
+    <div class="row between"><h2 style="color:var(--gold);margin:0">เลือกของรางวัล</h2><button class="darkbtn" onclick="doLogout()">ออกจากระบบ</button></div>
+    <div id="prizeList"></div>
+    <div class="panel" style="text-align:center">
+      <div class="muted">รางวัลที่เลือก</div><h2 id="selectedName" style="color:var(--gold2)">กรุณาเลือกรางวัล</h2>
+      <button id="drawBtn" class="gold bigdraw" onclick="startDraw()" disabled>สุ่มผู้โชคดี</button>
+      <p id="liveHint" class="note bad"></p>
+      <p class="note">ระบบจะสุ่มจากผู้ที่ Check-in แล้ว และยังไม่เคยได้รับรางวัล</p>
+    </div>
+    <div id="drawResult" class="winner hidden"><div class="muted">CONGRATULATIONS</div><div id="winnerName" class="name"></div><div id="winnerDept"></div><div id="winnerPrize" class="prizename"></div><div id="winnerTime" class="note"></div></div>
+    <div class="panel"><h3 style="margin-top:0">ผลล่าสุด</h3><div id="latest">กำลังโหลด...</div></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="js/common.js"></script>
+<script src="js/controller.js"></script>
+</body></html>

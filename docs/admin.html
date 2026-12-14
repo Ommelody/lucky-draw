@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - Admin</title>
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<div id="toast" class="toast hidden"></div>
+
+<div id="loginBox" class="wrap hidden">
+  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1><p class="sub">Admin</p>
+  <div class="panel" style="max-width:430px;margin:30px auto">
+    <p id="noApi" class="note bad hidden">ยังไม่ได้ตั้งค่า API URL <a href="index.html">ไปตั้งค่าที่หน้าแรก</a></p>
+    <label for="pin">PIN Admin</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="กรอก PIN">
+    <div class="row" style="margin-top:14px"><button class="gold" style="flex:1" onclick="doLogin('admin')">เข้าสู่ระบบ Admin</button></div>
+  </div>
+</div>
+
+<div id="appBox" class="wrap hidden">
+  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1>
+  <p class="sub">Admin • <span id="eventStatus" class="status">CONNECTING</span></p>
+  <div id="stats" class="grid"></div>
+
+  <div class="panel">
+    <div class="row between"><h2 style="color:var(--gold);margin:0">Admin Management</h2><button class="darkbtn" onclick="doLogout()">ออกจากระบบ</button></div>
+
+    <h3>1. สถานะกิจกรรม</h3>
+    <div class="row"><button class="darkbtn" onclick="setStatus('ready')">READY</button><button class="gold" onclick="setStatus('live')">เปิด LIVE</button><button class="danger" onclick="setStatus('closed')">CLOSE</button></div>
+
+    <h3>2. นำเข้ารายชื่อ CSV</h3>
+    <p class="note">คอลัมน์: participant_code, full_name, department (บันทึกเป็น UTF-8) รหัสที่ซ้ำจะถูกข้าม</p>
+    <input type="file" id="csvFile" accept=".csv"><button id="importBtn" class="gold" style="margin-top:10px" onclick="importCsv()">นำเข้ารายชื่อ</button>
+
+    <h3>3. Check-in หน้างาน</h3>
+    <div class="row"><div class="field"><input id="checkCode" placeholder="รหัสผู้เข้าร่วม" onkeydown="if(event.key==='Enter')checkIn()"></div><button class="gold" onclick="checkIn()">Check-in</button></div>
+    <div class="row" style="margin-top:12px"><div class="field"><input id="searchBox" placeholder="ค้นหารหัส / ชื่อ / หน่วยงาน" oninput="renderParticipants()"></div></div>
+    <p id="partInfo" class="note"></p>
+    <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th><th></th></tr></thead><tbody id="partRows"></tbody></table></div>
+
+    <h3>4. ของรางวัล</h3>
+    <div class="row"><div class="field"><input id="prizeName" placeholder="ชื่อรางวัล"></div><div class="field" style="max-width:140px;min-width:100px"><input id="prizeQty" type="number" min="1" placeholder="จำนวน"></div><div class="field"><input id="prizeImg" placeholder="URL รูปรางวัล https:// (ไม่บังคับ)"></div><button class="gold" onclick="addPrize()">เพิ่ม</button></div>
+    <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>รางวัล</th><th>จับแล้ว</th><th>สถานะ</th><th></th></tr></thead><tbody id="adminPrizes"></tbody></table></div>
+
+    <h3>5. ผู้ได้รับรางวัล / ยกเลิกผล</h3>
+    <p class="note">การยกเลิกจะคืนสิทธิ์ให้บุคคลนั้นและคืนจำนวนรางวัล พร้อมบันทึกเหตุผลในชีต Logs</p>
+    <div class="tablewrap"><table><thead><tr><th>ชื่อ</th><th>รางวัล</th><th>เวลา</th><th></th></tr></thead><tbody id="adminWinners"></tbody></table></div>
+  </div>
+</div>
+
+<div id="cancelModal" class="modal hidden">
+  <div class="panel">
+    <h3 style="margin-top:0">ยกเลิกผลรางวัล</h3>
+    <p class="muted">ผู้ได้รับรางวัล: <b id="cancelWho"></b></p>
+    <label for="cancelReason">เหตุผล</label><input id="cancelReason" placeholder="เช่น ผู้ได้รับรางวัลไม่อยู่ในงาน" onkeydown="if(event.key==='Enter')confirmCancel()">
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="darkbtn" onclick="closeCancel()">ปิด</button><button class="danger" onclick="confirmCancel()">ยืนยันยกเลิก</button></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="js/common.js"></script>
+<script src="js/admin.js"></script>
+</body></html>
