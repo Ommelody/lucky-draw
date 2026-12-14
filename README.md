@@ -9,9 +9,9 @@
 
 ## โครงสร้าง
 - `docs/` หน้าเว็บ (เปิด GitHub Pages ที่โฟลเดอร์นี้)
-  - `index.html` ตั้งค่า API URL และเมนู
+  - `index.html` เมนูเข้าหน้าใช้งาน
   - `controller.html` พิธีกร (มือถือ), `admin.html` Admin, `display.html` จอโปรเจกเตอร์
-  - `config.js` ใส่ API URL กลางให้ทุกเครื่อง (ไม่บังคับ)
+  - `config.js` เก็บ API URL ของ Apps Script (แก้ที่เดียว ใช้ร่วมกันทุกเครื่อง)
 - `apps-script/Code.gs` API + ตรรกะสุ่มและบันทึกลง Sheets
 
 ## ติดตั้ง
@@ -30,8 +30,8 @@
 
 ### 2) ฝั่ง GitHub Pages
 1. Settings > Pages > Source: **Deploy from a branch**, Branch `main`, โฟลเดอร์ `/docs`
-2. เปิด `https://<user>.github.io/lucky-draw/` ที่หน้าแรกวาง API URL แล้วกด "บันทึกและทดสอบ"
-   (หรือใส่ใน `docs/config.js` ให้ทุกเครื่องใช้ค่าเดียวกัน)
+2. ใส่ URL ที่ลงท้าย `/exec` ในไฟล์ `docs/config.js` (ค่า `API_URL`) แล้ว commit/push
+3. เปิด `https://<user>.github.io/lucky-draw/`
 
 ## วิธีเตรียมงาน
 1. Admin นำเข้า CSV (`participant_code,full_name,department`, UTF-8) และเพิ่มรางวัล (ใส่ URL รูป https:// ได้)

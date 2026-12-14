@@ -18,42 +18,7 @@
     </div>
   </div>
 
-  <div class="panel">
-    <h3 style="margin-top:0">เชื่อมต่อ Google Sheets</h3>
-    <p class="note">วาง URL ของ Apps Script Web App (ลงท้ายด้วย <code>/exec</code>) ค่านี้จะถูกจำไว้ในเบราว์เซอร์เครื่องนี้ หากต้องการให้ทุกเครื่องใช้ค่าเดียวกัน ให้ใส่ไว้ในไฟล์ <code>docs/config.js</code></p>
-    <label for="apiUrl">API URL</label>
-    <input id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
-    <div class="row" style="margin-top:12px">
-      <button class="gold" onclick="saveApi()">บันทึกและทดสอบ</button>
-      <button class="darkbtn" onclick="clearApi()">ล้างค่า</button>
-    </div>
-    <p id="apiStatus" class="note" style="margin-top:12px"></p>
-  </div>
 
   <p class="note" style="text-align:center">วิธีติดตั้งฉบับเต็มอยู่ใน <a href="https://github.com/Ommelody/lucky-draw#readme">README</a></p>
 </div>
-<div id="toast" class="toast hidden"></div>
-<script src="config.js"></script>
-<script src="js/common.js"></script>
-<script>
-el('apiUrl').value=getApiUrl();
-function setStatus(msg,cls){const s=el('apiStatus');s.textContent=msg;s.className='note '+(cls||'')}
-async function testApi(){
-  const url=getApiUrl();
-  if(!url){setStatus('ยังไม่ได้ตั้งค่า API URL','bad');return false}
-  setStatus('กำลังทดสอบการเชื่อมต่อ...');
-  try{
-    const r=await fetch(url,{redirect:'follow'});const j=await r.json();
-    if(j&&j.ok&&j.data&&j.data.service==='lucky-draw-api'){setStatus('เชื่อมต่อสำเร็จ (API v'+j.data.version+')','ok');return true}
-    throw new Error('x');
-  }catch(e){setStatus('เชื่อมต่อไม่ได้: ตรวจว่า Deploy เป็น "Anyone" ใช้ URL ที่ลงท้าย /exec และ Deploy เวอร์ชันล่าสุดแล้ว','bad');return false}
-}
-function saveApi(){
-  const u=el('apiUrl').value.trim();
-  if(!validApiUrl(u)){setStatus('รูปแบบ URL ไม่ถูกต้อง ต้องเป็น https://script.google.com/macros/s/.../exec','bad');return}
-  setApiUrl(u);testApi();
-}
-function clearApi(){setApiUrl('');el('apiUrl').value=(window.LD_CONFIG&&LD_CONFIG.API_URL)||'';setStatus('ล้างค่าที่จำไว้แล้ว')}
-if(getApiUrl())testApi();
-</script>
 </body></html>

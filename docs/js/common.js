@@ -9,16 +9,14 @@ function err(e){toast((e&&e.message)||String(e))}
 
 /* ---------- API (Google Apps Script Web App) ---------- */
 function getApiUrl(){
-  const fromConfig=(window.LD_CONFIG&&window.LD_CONFIG.API_URL)||'';
-  return (localStorage.getItem('ld_api')||fromConfig||'').trim();
+  try{localStorage.removeItem('ld_api')}catch(e){}// ล้างค่าเก่าที่เคยบันทึกไว้จากหน้าตั้งค่า (ถูกนำออกแล้ว)
+  return ((window.LD_CONFIG&&window.LD_CONFIG.API_URL)||'').trim();
 }
-function setApiUrl(u){u?localStorage.setItem('ld_api',u.trim()):localStorage.removeItem('ld_api')}
-function validApiUrl(u){return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)||/^https:\/\/script\.google\.com\/a\/macros\/[^/]+\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)}
 
 /** เรียกคำสั่ง API: ส่ง POST แบบ text/plain (ไม่ทำให้เกิด CORS preflight) */
 async function api(action,payload){
   const url=getApiUrl();
-  if(!url)throw new Error('ยังไม่ได้ตั้งค่า API URL กรุณากลับไปหน้าแรกเพื่อตั้งค่า');
+  if(!url)throw new Error('ยังไม่ได้ตั้งค่า API URL ในไฟล์ docs/config.js');
   const body=JSON.stringify(Object.assign({},payload||{},{action:action,token:getToken()}));
   let r;
   try{
