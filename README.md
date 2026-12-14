@@ -34,7 +34,7 @@
 3. เปิด `https://<user>.github.io/lucky-draw/`
 
 ## วิธีเตรียมงาน
-1. Admin นำเข้า CSV (`participant_code,full_name,department`, UTF-8) และเพิ่มรางวัล (ใส่ URL รูป https:// ได้)
+1. Admin นำเข้า CSV (`participant_code,full_name,department`, UTF-8; ไฟล์ตัวอย่าง: [`docs/templates/participants-template.csv`](docs/templates/participants-template.csv) ดาวน์โหลดได้จากหน้า Admin) และเพิ่มรางวัล (ใส่ URL รูป https:// ได้)
 2. Check-in ผู้เข้าร่วม (พิมพ์รหัส หรือค้นหาแล้วกดปุ่ม)
 3. เปลี่ยนสถานะเป็น LIVE
 4. เปิด `display.html` บนโน้ตบุ๊กที่ต่อโปรเจกเตอร์ (ดับเบิลคลิกเพื่อเต็มจอ) และ `controller.html` บนมือถือพิธีกร

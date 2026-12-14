@@ -27,7 +27,8 @@
     <div class="row"><button class="darkbtn" onclick="setStatus('ready')">READY</button><button class="gold" onclick="setStatus('live')">เปิด LIVE</button><button class="danger" onclick="setStatus('closed')">CLOSE</button></div>
 
     <h3>2. นำเข้ารายชื่อ CSV</h3>
-    <p class="note">คอลัมน์: participant_code, full_name, department (บันทึกเป็น UTF-8) รหัสที่ซ้ำจะถูกข้าม</p>
+    <p class="note">คอลัมน์: participant_code, full_name, department (บันทึกเป็น UTF-8) รหัสที่ซ้ำจะถูกข้าม<br>ใน Excel ให้ตั้งคอลัมน์รหัสเป็นชนิด "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
+    <p><a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดไฟล์ตัวอย่าง (CSV)</a></p>
     <input type="file" id="csvFile" accept=".csv"><button id="importBtn" class="gold" style="margin-top:10px" onclick="importCsv()">นำเข้ารายชื่อ</button>
 
     <h3>3. Check-in หน้างาน</h3>
