@@ -118,7 +118,7 @@ h3{color:var(--gold2);margin:20px 0 8px}
 @media(max-width:600px){.wrap{padding:14px}.panel{padding:15px}.title{letter-spacing:1px}}
 
 /* ภาพพื้นหลัง (backdrop) */
-body.has-backdrop{background-image:linear-gradient(rgba(0,0,0,var(--dim,.55)),rgba(0,0,0,var(--dim,.55))),var(--backdrop);background-size:cover;background-position:center;background-attachment:fixed}
+body.has-backdrop{background-color:var(--bg);background-image:linear-gradient(rgba(0,0,0,var(--dim,.55)),rgba(0,0,0,var(--dim,.55))),var(--backdrop);background-size:cover;background-position:center;background-attachment:fixed}
 /* หน้าที่ฝังใน Admin */
 body.embed .pagehead{display:none!important}
 body.embed .wrap{padding-top:6px}

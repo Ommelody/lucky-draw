@@ -32,9 +32,13 @@ function showBackdrop(data, dim) {
 }
 function hideBackdrop() { document.body.classList.remove('has-backdrop'); }
 
-const wants = (bd, page) => !!(bd && bd.on && (bd.ver || bd.preset) && (bd.scope !== 'display' || page === 'display'));
+const STAFF_PAGES = ['admin', 'draw', 'desk'];
+// ภาพของธีมสำเร็จรูปมีกรอบลายเต็มจอ: ใช้กับจอ Display และหน้าสาธารณะ ส่วนหน้าเจ้าหน้าที่ใช้แค่ชุดสี (อ่านง่ายกว่า)
+const wants = (bd, page) => !!(bd && bd.on && (bd.ver || bd.preset) && (bd.scope !== 'display' || page === 'display')
+  && !(bd.preset && STAFF_PAGES.includes(page)));
 /** ภาพพื้นหลังที่มากับธีมสำเร็จรูป (ไฟล์ในเว็บไซต์) */
-const presetFile = (bd) => (bd && bd.preset && PRESETS[bd.preset] && PRESETS[bd.preset].backdrop) ? PRESETS[bd.preset].backdrop.file : '';
+// ต้องเป็น URL เต็ม: url() ใน CSS variable จะถูกอ่านเทียบกับไฟล์ CSS (โฟลเดอร์ css/) ไม่ใช่หน้าเว็บ
+const presetFile = (bd) => (bd && bd.preset && PRESETS[bd.preset] && PRESETS[bd.preset].backdrop) ? new URL(PRESETS[bd.preset].backdrop.file, document.baseURI).href : '';
 
 /** ใช้ค่าที่จำไว้ทันทีตอนเปิดหน้า */
 export function initTheme(page) {
