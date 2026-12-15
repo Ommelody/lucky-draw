@@ -11,21 +11,22 @@ import { $, esc, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
 const MIN_SPIN = 4000, SLOW = 1500;
 let first = true, view = { mode: 'idle', roundId: null, pending: null };
 let rollTimer = null, slowTimer = null, revealTimer = null, rollStart = 0, pool = ['...'];
-let prizeUnsub = null, watchedPrize = null;
+let prizeUnsub = null, watchedPrize = null, claimMode = 'desk', lastStage = null;
 const imgCache = {};
 
 if (requireConfig()) {
   onSnapshot(doc(db, 'settings', 'event'), s => {
     const d = { ...DEFAULT_SETTINGS, ...(s.data() || {}) };
     $('evName').textContent = d.eventName; $('evSub').textContent = d.subtitle;
+    claimMode = d.claimMode; updateClaimQr();
   }, () => {});
-  onSnapshot(doc(db, 'stage', 'current'), s => { handle(s.data() || { phase: 'idle' }); first = false; }, () => {});
+  onSnapshot(doc(db, 'stage', 'current'), s => { lastStage = s.data() || { phase: 'idle' }; handle(lastStage); first = false; updateClaimQr(); }, () => {});
 }
 
 function handle(s) {
   if (!s.phase || s.phase === 'idle' || !s.prizeId) {
     stopRoll(); view = { mode: 'idle', roundId: null, pending: null }; watchPrize(null);
-    $('vWelcome').classList.remove('hidden'); $('vPrize').classList.add('hidden'); return;
+    $('vWelcome').classList.remove('hidden'); $('vPrize').classList.add('hidden'); $('vClaim').classList.add('hidden'); return;
   }
   $('vWelcome').classList.add('hidden'); $('vPrize').classList.remove('hidden');
   $('pName').textContent = s.prizeName || '';
@@ -34,7 +35,7 @@ function handle(s) {
   if (s.phase === 'ready') {
     stopRoll(); view = { mode: 'ready', roundId: null, pending: null };
     $('vPrize').className = 'vprize big'; $('pLabel').textContent = 'รางวัลถัดไป';
-    $('wGrid').classList.add('hidden'); $('vPrev').classList.add('hidden');
+    $('wGrid').classList.add('hidden'); $('vPrev').classList.add('hidden'); $('vClaim').classList.add('hidden');
     return;
   }
   $('vPrize').className = 'vprize compact';
@@ -48,6 +49,18 @@ function handle(s) {
     if (first) { view = { mode: 'revealed', roundId: s.roundId, pending: null }; renderWinners(s, false); return; }
     startRoll(s); view.pending = s; scheduleReveal();   // พลาดช่วง spinning: หมุนสั้น ๆ แล้วเฉลย
   }
+}
+
+/* แสดง QR ยืนยันสิทธิ์ เมื่อเป็นโหมดกดเองและมีผู้โชคดีที่รอยืนยันบนจอ */
+let qrMade = false;
+function updateClaimQr() {
+  const box = $('vClaim');
+  const show = claimMode === 'self' && view.mode === 'revealed' && lastStage && (lastStage.winners || []).some(w => !w.status || w.status === 'pending');
+  if (show && !qrMade && window.qrcode) {
+    const q = window.qrcode(0, 'M'); q.addData(location.href.replace(/[^/]*([?#].*)?$/, '') + 'result.html'); q.make();
+    $('claimQr').src = q.createDataURL(8, 2); qrMade = true;
+  }
+  box.classList.toggle('hidden', !(show && qrMade));
 }
 
 function watchPrize(id) {
@@ -81,6 +94,7 @@ function sizeGrid(n) {
 
 function startRoll(s) {
   stopRoll();
+  $('vClaim').classList.add('hidden');
   view = { mode: 'rolling', roundId: s.roundId, pending: null };
   pool = (s.pool && s.pool.length) ? s.pool : ['...'];
   const n = Math.max(1, s.count || 1);
@@ -131,4 +145,5 @@ function renderWinners(s, fx) {
   $('vPrev').classList.toggle('hidden', !prev.length);
   $('vPrev').textContent = prev.length ? 'ผู้ได้รับรางวัลนี้ก่อนหน้า: ' + prev.join(' • ') : '';
   if (fx) confetti($('confetti'));
+  updateClaimQr();
 }

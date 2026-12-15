@@ -3,6 +3,7 @@ import {
   collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { gate } from './gate.js';
+import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, DEFAULT_SETTINGS } from './ui.js';
 
 const stageRef = () => doc(db, 'stage', 'current');
@@ -17,6 +18,7 @@ gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีก�
     prizes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPrizes(); renderSel();
   }, showErr);
+  watchSelfClaims(c => toast('ผู้โชคดีรหัส ' + c.code + ' ยืนยันรับสิทธิ์แล้ว'));
   $('drawBtn').onclick = draw;
   $('claimAll').onclick = claimAll;
   $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
@@ -83,7 +85,7 @@ function renderSel() {
   const pend = winners.filter(w => w.status === 'pending').sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
   const done = winners.filter(w => w.status === 'claimed');
   let hint = '';
-  if (pend.length) hint = `มีผู้รอยืนยัน ${pend.length} คน กรุณากดรับสิทธิ์หรือสละสิทธิ์ก่อนสุ่มรอบถัดไป`;
+  if (pend.length) hint = `มีผู้รอยืนยัน ${pend.length} คน ` + (settings.claimMode === 'self' ? 'รอผู้โชคดีกดยืนยันจากมือถือ หรือกดแทนได้ ' : 'รอยืนยันที่จุดรับรางวัล หรือกดที่นี่ได้ ') + '(ไม่มารับ = สละสิทธิ์ แล้วจึงสุ่มรอบถัดไป)';
   else if (!r) hint = 'รางวัลนี้ครบจำนวนแล้ว';
   $('drawHint').textContent = hint;
   $('drawBtn').disabled = busy || !!hint;
@@ -92,9 +94,9 @@ function renderSel() {
   $('pendPanel').classList.toggle('hidden', !pend.length);
   $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
     <div class="row"><button class="okbtn small" data-claim="${esc(w.id)}">รับสิทธิ์</button><button class="danger small" data-forfeit="${esc(w.id)}">สละสิทธิ์</button></div></div>`).join('');
-  $('pendList').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => decide(b.dataset.claim, 'claimed', b));
+  $('pendList').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => decideBtn(b.dataset.claim, 'claimed', b));
   $('pendList').querySelectorAll('[data-forfeit]').forEach(b => b.onclick = () => {
-    if (confirm('ยืนยันให้ผู้โชคดีคนนี้สละสิทธิ์? (จะไม่ได้ลุ้นรางวัลอื่นอีก)')) decide(b.dataset.forfeit, 'forfeited', b);
+    if (confirm('ยืนยันให้ผู้โชคดีคนนี้สละสิทธิ์? (จะไม่ได้ลุ้นรางวัลอื่นอีก)')) decideBtn(b.dataset.forfeit, 'forfeited', b);
   });
 
   $('doneTPanel').classList.toggle('hidden', !done.length);
@@ -170,37 +172,15 @@ async function draw() {
   } finally { busy = false; renderSel(); }
 }
 
-/** รับสิทธิ์ / สละสิทธิ์ */
-async function decide(winnerId, status, btn) {
+async function decideBtn(winnerId, status, btn) {
   if (btn) btn.disabled = true;
-  try {
-    await runTransaction(db, async (tx) => {
-      const wr = doc(db, 'winners', winnerId);
-      const ws = await tx.get(wr);
-      if (!ws.exists()) throw new Error('ไม่พบรายการ');
-      const w = ws.data();
-      if (w.status !== 'pending') return;
-      const pr = doc(db, 'prizes', w.prizeId), pe = doc(db, 'people', w.code);
-      const ps = await tx.get(pr), pes = await tx.get(pe), st = await tx.get(stageRef());
-      tx.update(wr, { status, decidedAt: serverTimestamp(), decidedBy: me });
-      if (pes.exists() && pes.data().win && pes.data().win.roundId === w.roundId) tx.update(pe, { 'win.status': status });
-      if (ps.exists()) {
-        const d = ps.data();
-        const upd = { pending: Math.max(0, (Number(d.pending) || 0) - 1) };
-        if (status === 'claimed') upd.claimed = (Number(d.claimed) || 0) + 1;
-        tx.update(pr, upd);
-      }
-      if (st.exists() && st.data().roundId === w.roundId) {
-        tx.update(stageRef(), { winners: (st.data().winners || []).map(x => x.code === w.code ? { ...x, status } : x), updatedAt: serverTimestamp() });
-      }
-    });
-  } catch (e) { showErr(e); if (btn) btn.disabled = false; }
+  try { await decide(winnerId, status, me); } catch (err) { showErr(err); if (btn) btn.disabled = false; }
 }
 
 async function claimAll() {
   const pend = winners.filter(w => w.status === 'pending');
   if (!pend.length || !confirm(`ยืนยันรับสิทธิ์ทั้งหมด ${pend.length} คน?`)) return;
   $('claimAll').disabled = true;
-  for (const w of pend) await decide(w.id, 'claimed');
+  for (const w of pend) await decideBtn(w.id, 'claimed');
   $('claimAll').disabled = false;
 }

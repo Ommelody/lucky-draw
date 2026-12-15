@@ -3,6 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lucky Draw - Display</title>
 <link rel="stylesheet" href="css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head><body ondblclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">
 <canvas id="confetti"></canvas>
 <div class="screen">
@@ -26,6 +27,10 @@
     </div>
     <div id="wGrid" class="wgrid hidden"></div>
     <div id="vPrev" class="prev hidden"></div>
+    <div id="vClaim" class="hidden" style="margin-top:2vw;display:flex;gap:1.6vw;align-items:center;justify-content:center">
+      <div class="qr"><img id="claimQr" alt="QR" style="width:clamp(110px,11vw,200px);height:clamp(110px,11vw,200px)"></div>
+      <div style="text-align:left;font-size:clamp(16px,1.8vw,30px)"><b style="color:var(--gold2)">ผู้โชคดี สแกนเพื่อยืนยันรับสิทธิ์</b><br><span class="muted">กรอกรหัสพนักงาน แล้วกด "ยืนยันรับสิทธิ์"</span></div>
+    </div>
   </div>
 
   <div class="brand" style="margin-top:2.5vw">MAY LUCK BE WITH YOU</div>

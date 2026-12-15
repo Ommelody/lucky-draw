@@ -9,7 +9,8 @@ export const DEFAULT_SETTINGS = {
   pendingMessage: 'อยู่ระหว่างยืนยันสิทธิ์ กรุณาติดต่อจุดรับรางวัล',
   requireCheckin: true,
   checkinOpen: true,
-  resultsOpen: false
+  resultsOpen: false,
+  claimMode: 'desk'          // 'desk' = ยืนยันที่จุดรับรางวัล, 'self' = ผู้โชคดีกดยืนยันเองจากมือถือ
 };
 
 let toastTimer = null;

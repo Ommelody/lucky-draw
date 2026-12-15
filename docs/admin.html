@@ -9,7 +9,7 @@
 <div id="app" class="wrap hidden">
   <div class="row between">
     <div><div class="brand" style="text-align:left">GOLDEN NIGHT EDITION</div><h1 class="title" style="text-align:left;margin:4px 0">ตั้งค่าการสุ่มรางวัล (Admin)</h1></div>
-    <div class="row"><span id="whoami" class="note"></span><a class="btnlink darkbtn small" href="draw.html">หน้ากดสุ่ม</a><a class="btnlink darkbtn small" href="display.html" target="_blank">จอ Display</a><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
+    <div class="row"><span id="whoami" class="note"></span><a class="btnlink darkbtn small" href="draw.html">หน้ากดสุ่ม</a><a class="btnlink darkbtn small" href="desk.html">จุดรับรางวัล</a><a class="btnlink darkbtn small" href="display.html" target="_blank">จอ Display</a><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
   </div>
   <div id="stats" class="grid" style="margin-top:12px"></div>
 
@@ -33,6 +33,11 @@
       <div class="field"><label for="sNotWon">ข้อความเมื่อไม่ได้รางวัล (หน้าตรวจสอบผล)</label><input id="sNotWon"></div>
       <div class="field"><label for="sPending">ข้อความเมื่อรอยืนยันสิทธิ์</label><input id="sPending"></div>
     </div>
+    <div class="row">
+      <div class="field" style="max-width:520px"><label for="sClaim">วิธียืนยันรับสิทธิ์ของผู้โชคดี</label>
+        <select id="sClaim"><option value="desk">มายืนยันที่จุดรับรางวัล (เจ้าหน้าที่กดให้)</option><option value="self">ผู้โชคดีกดยืนยันเองจากมือถือ</option></select></div>
+    </div>
+    <p class="note">แบบกดเอง: จอ Display จะแสดง QR ให้ผู้โชคดีสแกน กรอกรหัสพนักงาน แล้วกด "ยืนยันรับสิทธิ์" (ใช้ได้แม้ยังไม่เปิดตรวจผล) • ทั้งสองแบบ พิธีกร/เจ้าหน้าที่กดแทนหรือกดสละสิทธิ์ได้เสมอ • ต้องเปิดหน้ากดสุ่ม จุดรับรางวัล หรือ Admin ไว้อย่างน้อยหนึ่งหน้า ระบบจึงบันทึกคำยืนยันจากมือถือ</p>
     <label class="check"><input type="checkbox" id="sReq"> สุ่มเฉพาะผู้ที่เช็คอินแล้ว</label>
     <label class="check"><input type="checkbox" id="sCheckin"> เปิดรับเช็คอิน</label>
     <label class="check"><input type="checkbox" id="sResults"> เปิดให้ตรวจสอบผลรางวัล</label>

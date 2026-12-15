@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - จุดรับรางวัล</title>
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<div id="gate" class="hidden"></div>
+<div id="app" class="wrap hidden" style="max-width:900px">
+  <div class="row between">
+    <div><div class="brand" style="text-align:left">GOLDEN NIGHT EDITION</div><h1 class="title" style="text-align:left;margin:4px 0">จุดรับรางวัล</h1></div>
+    <div class="row"><span id="whoami" class="note"></span><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
+  </div>
+
+  <form class="panel" id="form">
+    <label for="code">รหัสพนักงานของผู้มารับรางวัล</label>
+    <div class="row">
+      <div class="field"><input id="code" autocomplete="off" placeholder="กรอกหรือสแกนรหัสพนักงาน"></div>
+      <button class="gold" id="findBtn">ค้นหา</button>
+      <button class="darkbtn" type="button" id="scanBtn">สแกน QR บัตร</button>
+    </div>
+    <div id="reader" class="hidden"></div>
+  </form>
+  <div id="result"></div>
+
+  <div class="panel">
+    <div class="row between"><h2>รอยืนยันรับสิทธิ์ทั้งหมด</h2><span id="pendCount" class="status warn">0</span></div>
+    <p class="note">รายการจากทุกรางวัล เรียงตามเวลาที่สุ่มได้ • กด "รับสิทธิ์" เมื่อผู้โชคดีมาแสดงตัว</p>
+    <div id="pendList"><p class="muted">กำลังโหลด...</p></div>
+  </div>
+</div>
+<script type="module" src="js/desk.js"></script>
+</body></html>

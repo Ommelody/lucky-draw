@@ -47,6 +47,23 @@ export async function restGet(path) {
   return j ? decodeFields(j.fields || {}) : null;
 }
 
+/** ผู้โชคดียืนยันรับสิทธิ์เอง: สร้าง claims/{roundId}_{code} */
+export async function restSelfClaim(code, roundId) {
+  const id = roundId + '_' + code;
+  const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/claims/${id}`;
+  await req(`${BASE}:commit?key=${KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      writes: [{
+        update: { name, fields: { code: { stringValue: code }, roundId: { stringValue: roundId } } },
+        updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }],
+        currentDocument: { exists: false }
+      }]
+    })
+  });
+}
+
 /** เช็คอิน: checkedIn=true และ checkedInAt=เวลาเซิร์ฟเวอร์ (ตรงกับเงื่อนไขใน firestore.rules) */
 export async function restCheckin(code) {
   const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/people/${code}`;

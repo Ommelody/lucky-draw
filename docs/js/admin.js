@@ -5,6 +5,7 @@ import {
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { gate } from './gate.js';
+import { watchSelfClaims } from './ops.js';
 import {
   $, esc, toast, showErr, fmtTime, maskPhone, validCode, normCode, parseCsv, toCsv, download, resizeImage, isImageData, uid, siteBase, DEFAULT_SETTINGS
 } from './ui.js';
@@ -27,6 +28,7 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email 
   onSnapshot(query(collection(db, 'winners'), orderBy('drawnAt', 'desc')), s => { winners = s.docs.map(d => ({ id: d.id, ...d.data() })); renderWinners(); }, showErr);
   onSnapshot(collection(db, 'roles'), s => { roles = s.docs.map(d => ({ email: d.id, ...d.data() })); renderUsers(); }, showErr);
 
+  watchSelfClaims();
   $('saveSettings').onclick = saveSettings;
   $('importBtn').onclick = importCsv;
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
@@ -59,6 +61,7 @@ function fillSettings() {
   if (settingsFilled && document.activeElement && document.activeElement.closest('#tSettings')) return; // ไม่ทับขณะกำลังพิมพ์
   $('sName').value = settings.eventName; $('sSub').value = settings.subtitle;
   $('sNotWon').value = settings.notWonMessage; $('sPending').value = settings.pendingMessage;
+  $('sClaim').value = settings.claimMode === 'self' ? 'self' : 'desk';
   $('sReq').checked = !!settings.requireCheckin; $('sCheckin').checked = !!settings.checkinOpen; $('sResults').checked = !!settings.resultsOpen;
   settingsFilled = true; renderStats();
 }
@@ -68,6 +71,7 @@ async function saveSettings() {
     subtitle: $('sSub').value.trim(),
     notWonMessage: $('sNotWon').value.trim() || DEFAULT_SETTINGS.notWonMessage,
     pendingMessage: $('sPending').value.trim() || DEFAULT_SETTINGS.pendingMessage,
+    claimMode: $('sClaim').value === 'self' ? 'self' : 'desk',
     requireCheckin: $('sReq').checked, checkinOpen: $('sCheckin').checked, resultsOpen: $('sResults').checked,
     updatedAt: serverTimestamp(), updatedBy: me
   };
@@ -85,7 +89,8 @@ function renderLinks() {
     ['QR เช็คอินหน้างาน', base + 'checkin.html', true],
     ['ลิงก์ตรวจสอบผลรางวัล', base + 'result.html', true],
     ['จอ Display (โปรเจกเตอร์)', base + 'display.html', false],
-    ['หน้ากดสุ่ม (พิธีกร)', base + 'draw.html', false]
+    ['หน้ากดสุ่ม (พิธีกร)', base + 'draw.html', false],
+    ['จุดรับรางวัล (เจ้าหน้าที่)', base + 'desk.html', false]
   ];
   $('links').innerHTML = items.map(([t, u, qr], i) => `<div class="stat" style="text-align:center">
     <div style="color:var(--gold2);font-weight:700">${esc(t)}</div>
