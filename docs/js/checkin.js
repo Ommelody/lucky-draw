@@ -1,22 +1,28 @@
 /* เช็คอินด้วยตนเอง: สแกน QR หน้างาน (เปิดหน้านี้) แล้วกรอกรหัสพนักงาน หรือสแกน QR บัตรพนักงาน
- * ระบบดึงชื่อ หน่วยงาน เบอร์โทร (ปิดบัง) และหมายเหตุมาให้ตรวจสอบก่อนกดยืนยัน */
-import { db, requireConfig } from './fb.js';
-import { doc, getDoc, onSnapshot, serverTimestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import { $, esc, showErr, toast, fmtTime, normCode, validCode, DEFAULT_SETTINGS } from './ui.js';
+ * ระบบดึงชื่อ หน่วยงาน เบอร์โทร (ปิดบัง) และหมายเหตุมาให้ตรวจสอบก่อนกดยืนยัน
+ * ใช้ Firestore REST (คำขอเดียว) เพื่อให้ค้นหาเร็ว */
+import { restConfigured, restGet, restCheckin } from './rest.js';
+import { $, esc, toast, errMsg, fmtTime, normCode, validCode, DEFAULT_SETTINGS } from './ui.js';
 
-let settings = { ...DEFAULT_SETTINGS }, current = null, scanner = null;
+let settings = { ...DEFAULT_SETTINGS }, current = null, scanner = null, busy = false;
 
-if (requireConfig()) {
-  onSnapshot(doc(db, 'settings', 'event'), s => {
-    settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) };
-    $('evName').textContent = settings.eventName;
-    $('closedBox').style.display = settings.checkinOpen ? 'none' : 'block';
-    if (current) render();
-  }, () => {});
+if (!restConfigured) {
+  document.body.insertAdjacentHTML('afterbegin', '<div class="cfgwarn">ยังไม่ได้ตั้งค่า Firebase ในไฟล์ docs/js/firebase-config.js</div>');
+} else {
+  loadSettings();
   $('form').onsubmit = (e) => { e.preventDefault(); lookup($('code').value); };
   $('scanBtn').onclick = toggleScan;
   const q = new URLSearchParams(location.search).get('code');
   if (q) { $('code').value = q; lookup(q); }
+}
+
+async function loadSettings() {
+  try {
+    settings = { ...DEFAULT_SETTINGS, ...((await restGet('settings/event')) || {}) };
+    $('evName').textContent = settings.eventName;
+    $('closedBox').style.display = settings.checkinOpen ? 'none' : 'block';
+    if (current) render();
+  } catch (e) { /* ใช้ค่าเริ่มต้น */ }
 }
 
 /** QR อาจเป็นรหัสล้วน หรือ URL ที่มี ?code= */
@@ -25,20 +31,23 @@ function codeFromQr(text) {
   return text;
 }
 
+function msgCard(html, cls) { return `<div class="panel" style="text-align:center"><div class="${cls || ''}" style="font-size:18px">${html}</div></div>`; }
+
 async function lookup(raw) {
   const code = normCode(raw);
-  if (!code) return;
+  if (!code || busy) return;
   if (!validCode(code)) { current = null; $('result').innerHTML = msgCard('รูปแบบรหัสไม่ถูกต้อง', 'bad'); return; }
-  $('findBtn').disabled = true;
+  busy = true; $('findBtn').disabled = true; $('findBtn').textContent = 'กำลังค้นหา...';
+  $('result').innerHTML = msgCard('<span class="muted">กำลังค้นหา...</span>');
   try {
-    const s = await getDoc(doc(db, 'people', code));
-    current = s.exists() ? { code: s.id, ...s.data() } : null;
+    const p = await restGet('people/' + code);
+    current = p ? { code, ...p } : null;
     if (!current) $('result').innerHTML = msgCard('ไม่พบรหัสพนักงาน ' + esc(code) + '<br><span class="note">กรุณาตรวจสอบรหัส หรือติดต่อเจ้าหน้าที่</span>', 'bad');
     else render();
-  } catch (e) { showErr(e); } finally { $('findBtn').disabled = false; }
+  } catch (e) {
+    $('result').innerHTML = msgCard(esc(errMsg(e)), 'bad');
+  } finally { busy = false; $('findBtn').disabled = false; $('findBtn').textContent = 'ค้นหา'; }
 }
-
-function msgCard(html, cls) { return `<div class="panel" style="text-align:center"><div class="${cls || ''}" style="font-size:18px">${html}</div></div>`; }
 
 function render() {
   const p = current;
@@ -51,7 +60,7 @@ function render() {
       <div>หน่วยงาน</div><div>${esc(p.department || '-')}</div>
       <div>เบอร์โทร</div><div>${esc(p.phoneMasked || '-')}</div>
       <div>หมายเหตุ</div><div>${esc(p.note || '-')}</div>
-      ${done ? `<div>เวลาเช็คอิน</div><div>${esc(fmtTime(p.checkedInAt))}</div>` : ''}
+      ${done && p.checkedInAt ? `<div>เวลาเช็คอิน</div><div>${esc(fmtTime(p.checkedInAt))}</div>` : ''}
     </div>
     ${done
       ? '<p class="ok" style="font-size:20px;margin:16px 0 0">✓ ท่านเช็คอินแล้ว ขอให้โชคดี</p>'
@@ -65,32 +74,42 @@ function render() {
 }
 
 async function confirmCheckin() {
-  const b = $('confirmBtn'); b.disabled = true;
+  const b = $('confirmBtn'); b.disabled = true; b.textContent = 'กำลังบันทึก...';
   try {
-    await updateDoc(doc(db, 'people', current.code), { checkedIn: true, checkedInAt: serverTimestamp() });
+    await restCheckin(current.code);
     current.checkedIn = true; current.checkedInAt = new Date();
     toast('เช็คอินสำเร็จ'); render();
   } catch (e) {
-    b.disabled = false;
-    if ((e.code || '').includes('permission-denied')) toast('เช็คอินไม่สำเร็จ: อาจเช็คอินไปแล้ว หรือปิดรับเช็คอิน');
-    else showErr(e);
+    b.disabled = false; b.textContent = 'ยืนยันเช็คอิน';
+    toast(e.code === 'permission-denied' ? 'เช็คอินไม่สำเร็จ: อาจเช็คอินไปแล้ว หรือปิดรับเช็คอิน' : errMsg(e));
   }
 }
 
+/* ตัวสแกน QR โหลดเมื่อกดใช้เท่านั้น (ไม่ถ่วงการเปิดหน้า) */
+function loadScanner() {
+  if (window.Html5Qrcode) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    s.onload = res; s.onerror = () => rej(new Error('load'));
+    document.head.appendChild(s);
+  });
+}
+function closeScanUi() { $('reader').classList.add('hidden'); $('scanBtn').textContent = 'สแกน QR บัตร'; }
 async function toggleScan() {
-  const box = $('reader');
-  if (scanner) { await scanner.stop().catch(() => {}); scanner = null; box.classList.add('hidden'); $('scanBtn').textContent = 'สแกน QR บัตร'; return; }
-  if (!window.Html5Qrcode) return toast('โหลดตัวสแกนไม่สำเร็จ กรุณากรอกรหัสแทน');
-  box.classList.remove('hidden'); $('scanBtn').textContent = 'ปิดกล้อง';
+  if (scanner) { await scanner.stop().catch(() => {}); scanner = null; closeScanUi(); return; }
+  $('scanBtn').textContent = 'กำลังเปิดกล้อง...';
+  try { await loadScanner(); } catch (e) { closeScanUi(); return toast('โหลดตัวสแกนไม่สำเร็จ กรุณากรอกรหัสแทน'); }
+  $('reader').classList.remove('hidden'); $('scanBtn').textContent = 'ปิดกล้อง';
   scanner = new window.Html5Qrcode('reader');
   try {
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 230 }, async (text) => {
       const code = codeFromQr(text);
-      await scanner.stop().catch(() => {}); scanner = null; box.classList.add('hidden'); $('scanBtn').textContent = 'สแกน QR บัตร';
+      await scanner.stop().catch(() => {}); scanner = null; closeScanUi();
       $('code').value = code; lookup(code);
     }, () => {});
   } catch (e) {
-    scanner = null; box.classList.add('hidden'); $('scanBtn').textContent = 'สแกน QR บัตร';
+    scanner = null; closeScanUi();
     toast('เปิดกล้องไม่ได้ (ต้องอนุญาตการใช้กล้อง) กรุณากรอกรหัสแทน');
   }
 }

@@ -13,8 +13,10 @@ service cloud.firestore {
     function isAdmin() { return hasRole() && role() == 'admin'; }
     function isStaff() { return hasRole() && role() in ['admin', 'controller']; }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // ยังไม่มีเอกสารตั้งค่า = เปิดรับเช็คอิน (ตรงกับค่าเริ่มต้นในหน้าเว็บ)
     function checkinOpen() {
-      return get(/databases/$(database)/documents/settings/event).data.get('checkinOpen', false) == true;
+      return !exists(/databases/$(database)/documents/settings/event)
+        || get(/databases/$(database)/documents/settings/event).data.get('checkinOpen', true) == true;
     }
 
     // บทบาทผู้ใช้: roles/{email ตัวพิมพ์เล็ก} = { role: 'admin' | 'controller' }
