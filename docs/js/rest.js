@@ -2,6 +2,7 @@
  * อ่าน/เขียนด้วยคำขอ HTTPS ครั้งเดียว ไม่ต้องโหลด Firebase SDK และไม่ต้องเปิดช่อง streaming
  * จึงตอบเร็วและไม่ติดค้างบนเครือข่ายที่บล็อก WebChannel  (ยังผ่าน Security Rules ตามปกติ) */
 import { firebaseConfig } from './firebase-config.js';
+import { BASE as ORG_BASE } from './org.js';
 
 const BASE = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents`;
 const KEY = firebaseConfig.apiKey;
@@ -40,8 +41,10 @@ async function req(url, opts = {}, timeoutMs = 12000) {
   } finally { clearTimeout(t); }
 }
 
-/** อ่านเอกสาร: คืน object หรือ null ถ้าไม่มี */
-export async function restGet(path) {
+/** อ่านเอกสารของหน่วยงานปัจจุบัน: คืน object หรือ null ถ้าไม่มี */
+export async function restGet(path) { return restGetRoot(ORG_BASE + path); }
+/** อ่านเอกสารจากราก (เช่น meta/orgs) */
+export async function restGetRoot(path) {
   const segs = path.split('/').map(encodeURIComponent).join('/');
   const j = await req(`${BASE}/${segs}?key=${KEY}`);
   return j ? decodeFields(j.fields || {}) : null;
@@ -50,7 +53,7 @@ export async function restGet(path) {
 /** ผู้โชคดียืนยันรับสิทธิ์เอง: สร้าง claims/{roundId}_{code} */
 export async function restSelfClaim(code, roundId) {
   const id = roundId + '_' + code;
-  const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/claims/${id}`;
+  const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/${ORG_BASE}claims/${id}`;
   await req(`${BASE}:commit?key=${KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -66,7 +69,7 @@ export async function restSelfClaim(code, roundId) {
 
 /** เช็คอิน: checkedIn=true และ checkedInAt=เวลาเซิร์ฟเวอร์ (ตรงกับเงื่อนไขใน firestore.rules) */
 export async function restCheckin(code) {
-  const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/people/${code}`;
+  const name = `projects/${firebaseConfig.projectId}/databases/(default)/documents/${ORG_BASE}people/${code}`;
   await req(`${BASE}:commit?key=${KEY}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

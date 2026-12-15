@@ -1,54 +1,64 @@
 rules_version = '2';
-// Lucky Draw - Firestore Security Rules
+// Lucky Draw - Firestore Security Rules (หลายหน่วยงาน)
 // วางทั้งไฟล์ที่ Firebase Console > Firestore Database > Rules แล้วกด Publish
+//   หน่วยงานหลัก (main) = คอลเลกชันที่ราก (ข้อมูลเดิม)
+//   หน่วยงานอื่น         = orgs/{org}/... (กติกาชุดเดียวกัน)
+//   admin ของหน่วยงานหลัก = ผู้ดูแลสูงสุด เข้าได้ทุกหน่วยงาน
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function email() { return request.auth.token.email.lower(); }
-    function hasRole() {
-      return request.auth != null && request.auth.token.email != null
-        && exists(/databases/$(database)/documents/roles/$(email()));
-    }
-    function role() { return get(/databases/$(database)/documents/roles/$(email())).data.role; }
-    function isAdmin() { return hasRole() && role() == 'admin'; }
-    function isStaff() { return hasRole() && role() in ['admin', 'controller']; }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
-    // ยังไม่มีเอกสารตั้งค่า = เปิดรับเช็คอิน (ตรงกับค่าเริ่มต้นในหน้าเว็บ)
-    function checkinOpen() {
-      return !exists(/databases/$(database)/documents/settings/event)
-        || get(/databases/$(database)/documents/settings/event).data.get('checkinOpen', true) == true;
+    function isSuper() {
+      return request.auth != null && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/roles/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/roles/$(request.auth.token.email.lower())).data.role == 'admin';
     }
 
+    // รายชื่อหน่วยงาน (หน้าเข้าสู่ระบบใช้แสดงตัวเลือก)
+    match /meta/{id} {
+      allow read: if true;
+      allow write: if isSuper();
+    }
+
+    // ===== หน่วยงานหลัก (main) =====
+
+    function orgRole() {
+      return (request.auth != null && request.auth.token.email != null
+              && exists(/databases/$(database)/documents/roles/$(request.auth.token.email.lower())))
+        ? get(/databases/$(database)/documents/roles/$(request.auth.token.email.lower())).data.role : '';
+    }
+    function isAdmin() { return orgRole() == 'admin' || isSuper(); }
+    function isStaff() { return orgRole() in ['admin', 'controller'] || isSuper(); }
+    // ยังไม่มีเอกสารตั้งค่า = เปิดรับเช็คอิน (ตรงกับค่าเริ่มต้นในหน้าเว็บ)
+    function checkinOpen() {
+      return !exists(/databases/$(database)/documents/settings/event) || get(/databases/$(database)/documents/settings/event).data.get('checkinOpen', true) == true;
+    }
     function selfClaimOn() {
-      return exists(/databases/$(database)/documents/settings/event)
-        && get(/databases/$(database)/documents/settings/event).data.get('claimMode', 'desk') == 'self';
+      return exists(/databases/$(database)/documents/settings/event) && get(/databases/$(database)/documents/settings/event).data.get('claimMode', 'desk') == 'self';
     }
 
     // บทบาทผู้ใช้: roles/{email ตัวพิมพ์เล็ก} = { role: 'admin' | 'controller' }
     match /roles/{e} {
-      allow get: if request.auth != null && request.auth.token.email != null && email() == e;
+      allow get: if request.auth != null && request.auth.token.email != null && request.auth.token.email.lower() == e;
       allow read, write: if isAdmin();
     }
-
     // ตั้งค่างาน: ทุกคนอ่านได้ (หน้า Display / เช็คอิน / ตรวจผล)
     match /settings/{id} {
       allow read: if true;
       allow write: if isAdmin();
     }
-
     // สถานะจอ Display
     match /stage/{id} {
       allow read: if true;
       allow write: if isStaff();
     }
-
     // ของรางวัล: พิธีกรแก้ได้เฉพาะตัวนับ
     match /prizes/{id} {
       allow read: if true;
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (isStaff() && onlyChanges(['pending', 'claimed']));
     }
-    // ภาพพื้นหลังและไฟล์ประกอบธีม
+    // ภาพพื้นหลังและไฟล์ประกอบธีม / รูปรางวัล
     match /assets/{id} {
       allow read: if true;
       allow write: if isAdmin();
@@ -57,8 +67,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
-
-    // รายชื่อ (ข้อมูลที่แสดงได้: ชื่อ หน่วยงาน เบอร์แบบปิดบัง หมายเหตุ สถานะ)
+    // รายชื่อ (ข้อมูลที่แสดงได้: ชื่อ หน่วยงาน เบอร์แบบปิดบัง หมายเหตุ สถานะ กลุ่ม)
     match /people/{code} {
       allow get: if true;                       // ค้นด้วยรหัสทีละคน (เช็คอิน / ตรวจผล)
       allow list: if isStaff();                 // ดึงรายชื่อทั้งหมดได้เฉพาะเจ้าหน้าที่
@@ -71,14 +80,11 @@ service cloud.firestore {
             && request.resource.data.checkedIn == true
             && request.resource.data.checkedInAt == request.time);
     }
-
     // เบอร์โทรเต็ม: Admin เท่านั้น
     match /people_private/{code} {
       allow read, write: if isAdmin();
     }
-
     // ผู้โชคดีกดยืนยันเอง (โหมด self): สร้างคำยืนยันได้เมื่อมีสถานะ "รอยืนยัน" ของรอบนั้นจริง
-    // หน้าเจ้าหน้าที่จะนำไปบันทึกเป็น "รับสิทธิ์แล้ว" และลบทิ้ง
     match /claims/{id} {
       allow get: if true;
       allow list, delete: if isStaff();
@@ -91,11 +97,96 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/people/$(request.resource.data.code)).data.win.status == 'pending'
         && get(/databases/$(database)/documents/people/$(request.resource.data.code)).data.win.roundId == request.resource.data.roundId;
     }
-
     // ประวัติการจับรางวัล
     match /winners/{id} {
       allow read, create, update: if isStaff();
       allow delete: if isAdmin();
+    }
+
+    // ===== หน่วยงานอื่น =====
+    match /orgs/{org} {
+
+      function oRole() {
+        return (request.auth != null && request.auth.token.email != null
+                && exists(/databases/$(database)/documents/orgs/$(org)/roles/$(request.auth.token.email.lower())))
+          ? get(/databases/$(database)/documents/orgs/$(org)/roles/$(request.auth.token.email.lower())).data.role : '';
+      }
+      function oIsAdmin() { return oRole() == 'admin' || isSuper(); }
+      function oIsStaff() { return oRole() in ['admin', 'controller'] || isSuper(); }
+      // ยังไม่มีเอกสารตั้งค่า = เปิดรับเช็คอิน (ตรงกับค่าเริ่มต้นในหน้าเว็บ)
+      function oCheckinOpen() {
+        return !exists(/databases/$(database)/documents/orgs/$(org)/settings/event) || get(/databases/$(database)/documents/orgs/$(org)/settings/event).data.get('checkinOpen', true) == true;
+      }
+      function oSelfClaimOn() {
+        return exists(/databases/$(database)/documents/orgs/$(org)/settings/event) && get(/databases/$(database)/documents/orgs/$(org)/settings/event).data.get('claimMode', 'desk') == 'self';
+      }
+
+      // บทบาทผู้ใช้: roles/{email ตัวพิมพ์เล็ก} = { role: 'admin' | 'controller' }
+      match /roles/{e} {
+        allow get: if request.auth != null && request.auth.token.email != null && request.auth.token.email.lower() == e;
+        allow read, write: if oIsAdmin();
+      }
+      // ตั้งค่างาน: ทุกคนอ่านได้ (หน้า Display / เช็คอิน / ตรวจผล)
+      match /settings/{id} {
+        allow read: if true;
+        allow write: if oIsAdmin();
+      }
+      // สถานะจอ Display
+      match /stage/{id} {
+        allow read: if true;
+        allow write: if oIsStaff();
+      }
+      // ของรางวัล: พิธีกรแก้ได้เฉพาะตัวนับ
+      match /prizes/{id} {
+        allow read: if true;
+        allow create, delete: if oIsAdmin();
+        allow update: if oIsAdmin() || (oIsStaff() && onlyChanges(['pending', 'claimed']));
+      }
+      // ภาพพื้นหลังและไฟล์ประกอบธีม / รูปรางวัล
+      match /assets/{id} {
+        allow read: if true;
+        allow write: if oIsAdmin();
+      }
+      match /prizeImages/{id} {
+        allow read: if true;
+        allow write: if oIsAdmin();
+      }
+      // รายชื่อ (ข้อมูลที่แสดงได้: ชื่อ หน่วยงาน เบอร์แบบปิดบัง หมายเหตุ สถานะ กลุ่ม)
+      match /people/{code} {
+        allow get: if true;                       // ค้นด้วยรหัสทีละคน (เช็คอิน / ตรวจผล)
+        allow list: if oIsStaff();                 // ดึงรายชื่อทั้งหมดได้เฉพาะเจ้าหน้าที่
+        allow create, delete: if oIsAdmin();
+        allow update: if oIsAdmin()
+          || (oIsStaff() && onlyChanges(['win']))
+          || (resource.data.checkedIn != true     // เช็คอินด้วยตนเอง: เปลี่ยนได้แค่ false -> true
+              && oCheckinOpen()
+              && onlyChanges(['checkedIn', 'checkedInAt'])
+              && request.resource.data.checkedIn == true
+              && request.resource.data.checkedInAt == request.time);
+      }
+      // เบอร์โทรเต็ม: Admin เท่านั้น
+      match /people_private/{code} {
+        allow read, write: if oIsAdmin();
+      }
+      // ผู้โชคดีกดยืนยันเอง (โหมด self): สร้างคำยืนยันได้เมื่อมีสถานะ "รอยืนยัน" ของรอบนั้นจริง
+      match /claims/{id} {
+        allow get: if true;
+        allow list, delete: if oIsStaff();
+        allow create: if oSelfClaimOn()
+          && request.resource.data.keys().hasOnly(['code', 'roundId', 'at'])
+          && request.resource.data.code is string
+          && request.resource.data.roundId is string
+          && id == request.resource.data.roundId + '_' + request.resource.data.code
+          && request.resource.data.at == request.time
+          && get(/databases/$(database)/documents/orgs/$(org)/people/$(request.resource.data.code)).data.win.status == 'pending'
+          && get(/databases/$(database)/documents/orgs/$(org)/people/$(request.resource.data.code)).data.win.roundId == request.resource.data.roundId;
+      }
+      // ประวัติการจับรางวัล
+      match /winners/{id} {
+        allow read, create, update: if oIsStaff();
+        allow delete: if oIsAdmin();
+      }
+
     }
   }
 }

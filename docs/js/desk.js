@@ -1,4 +1,5 @@
 /* จุดรับรางวัล: เจ้าหน้าที่ค้นหา/สแกนรหัสพนักงาน แล้วกดรับสิทธิ์ หรือสละสิทธิ์ */
+import { P } from './org.js';
 import { db } from './fb.js';
 import { collection, doc, getDoc, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { gate } from './gate.js';
@@ -13,7 +14,7 @@ liveTheme('desk');
 gate(['admin', 'controller'], 'จุดรับรางวัล (เจ้าหน้าที่)', ({ email }) => {
   me = email;
   watchSelfClaims(c => { toast('รหัส ' + c.code + ' ยืนยันรับสิทธิ์จากมือถือแล้ว'); if (c.code === lastCode) lookup(lastCode); });
-  onSnapshot(query(collection(db, 'winners'), where('status', '==', 'pending')), snap => {
+  onSnapshot(query(collection(db, P('winners')), where('status', '==', 'pending')), snap => {
     pend = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => (toDate(a.drawnAt) || 0) - (toDate(b.drawnAt) || 0));
     renderPend();
@@ -53,7 +54,7 @@ async function lookup(raw) {
   lastCode = code;
   const out = $('result');
   try {
-    const s = await getDoc(doc(db, 'people', code));
+    const s = await getDoc(doc(db, P('people'), code));
     if (!s.exists()) { out.innerHTML = `<div class="panel" style="text-align:center"><p class="bad" style="font-size:18px">ไม่พบรหัสพนักงาน ${esc(code)}</p></div>`; return; }
     const p = s.data(), w = p.win;
     let body;

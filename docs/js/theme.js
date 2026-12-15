@@ -15,10 +15,12 @@ export const DEFAULT_THEME = PRESETS.golden.colors;
 const VARS = { accent: '--gold', accentLight: '--gold2', bg: '--bg', panel: '--panel', text: '--white' };
 const isHex = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
 const isImg = (s) => /^data:image\/(jpeg|png|webp);base64,/.test(String(s || ''));
+import { ORG } from './org.js';
 let shownVer = null;
 
-function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ปิดไว้ */ } }
-function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+// แยกค่าที่จำไว้ตามหน่วยงาน
+function store(k, v) { k += ':' + ORG; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ปิดไว้ */ } }
+function load(k) { k += ':' + ORG; try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
 
 export function setColors(theme) {
   const t = { ...DEFAULT_THEME, ...(theme || {}) }, s = document.documentElement.style;

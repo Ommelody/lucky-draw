@@ -1,3 +1,4 @@
+import { P, ORG, MAIN, withOrg, validOrgId, switchOrg } from './org.js';
 import { db, firebaseConfig } from './fb.js';
 import {
   collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch
@@ -18,23 +19,24 @@ const STATUS_TH = { pending: 'รอยืนยัน', claimed: 'รับส�
 const STATUS_CLS = { pending: 'warn', claimed: 'ok', forfeited: 'bad', cancelled: '' };
 
 liveTheme('admin');
-gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email }) => {
+gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email, isSuper, orgs }) => {
   me = email;
+  initOrgAdmin(isSuper, orgs);
   const TABS = [...$('tabs').querySelectorAll('button')].map(b => b.dataset.tab);
   const openTab = (id) => {
     $('tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
     TABS.forEach(t => $(t).classList.toggle('hidden', t !== id));
-    $(id).querySelectorAll('iframe[data-src]').forEach(f => { if (!f.getAttribute('src')) f.src = f.dataset.src; });
+    $(id).querySelectorAll('iframe[data-src]').forEach(f => { if (!f.getAttribute('src')) f.src = withOrg(f.dataset.src); });
   };
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
   openTab('tDraw');
-  onSnapshot(doc(db, 'stage', 'current'), s => { const d = s.data() || {}; $('screenNow').textContent = 'ตอนนี้แสดง: ' + screenName(d); }, () => {});
-  onSnapshot(doc(db, 'settings', 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; fillSettings(); renderGroups(); renderPeople(); renderPrizes(); fillTheme(); }, showErr);
-  onSnapshot(collection(db, 'people'), s => { people = s.docs.map(d => ({ code: d.id, ...d.data() })); renderStats(); renderPeople(); renderGroups(); }, showErr);
-  onSnapshot(collection(db, 'people_private'), s => { privates = {}; s.docs.forEach(d => privates[d.id] = d.data()); renderPeople(); }, showErr);
-  onSnapshot(query(collection(db, 'prizes'), orderBy('order')), s => { prizes = s.docs.map(d => ({ id: d.id, ...d.data() })); renderStats(); renderPrizes(); renderScreenPrizes(); }, showErr);
-  onSnapshot(query(collection(db, 'winners'), orderBy('drawnAt', 'desc')), s => { winners = s.docs.map(d => ({ id: d.id, ...d.data() })); renderWinners(); }, showErr);
-  onSnapshot(collection(db, 'roles'), s => { roles = s.docs.map(d => ({ email: d.id, ...d.data() })); renderUsers(); }, showErr);
+  onSnapshot(doc(db, P('stage'), 'current'), s => { const d = s.data() || {}; $('screenNow').textContent = 'ตอนนี้แสดง: ' + screenName(d); }, () => {});
+  onSnapshot(doc(db, P('settings'), 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; fillSettings(); renderGroups(); renderPeople(); renderPrizes(); fillTheme(); }, showErr);
+  onSnapshot(collection(db, P('people')), s => { people = s.docs.map(d => ({ code: d.id, ...d.data() })); renderStats(); renderPeople(); renderGroups(); }, showErr);
+  onSnapshot(collection(db, P('people_private')), s => { privates = {}; s.docs.forEach(d => privates[d.id] = d.data()); renderPeople(); }, showErr);
+  onSnapshot(query(collection(db, P('prizes')), orderBy('order')), s => { prizes = s.docs.map(d => ({ id: d.id, ...d.data() })); renderStats(); renderPrizes(); renderScreenPrizes(); }, showErr);
+  onSnapshot(query(collection(db, P('winners')), orderBy('drawnAt', 'desc')), s => { winners = s.docs.map(d => ({ id: d.id, ...d.data() })); renderWinners(); }, showErr);
+  onSnapshot(collection(db, P('roles')), s => { roles = s.docs.map(d => ({ email: d.id, ...d.data() })); renderUsers(); }, showErr);
 
   watchSelfClaims();
   $('saveSettings').onclick = saveSettings;
@@ -99,7 +101,7 @@ async function saveSettings() {
     requireCheckin: $('sReq').checked, checkinOpen: $('sCheckin').checked, resultsOpen: $('sResults').checked,
     updatedAt: serverTimestamp(), updatedBy: me
   };
-  try { await setDoc(doc(db, 'settings', 'event'), d, { merge: true }); toast('บันทึกการตั้งค่าแล้ว'); } catch (e) { showErr(e); }
+  try { await setDoc(doc(db, P('settings'), 'event'), d, { merge: true }); toast('บันทึกการตั้งค่าแล้ว'); } catch (e) { showErr(e); }
 }
 
 function qrImg(text) {
@@ -110,11 +112,11 @@ function qrImg(text) {
 function renderLinks() {
   const base = siteBase();
   const items = [
-    ['QR เช็คอินหน้างาน', base + 'checkin.html', true],
-    ['ลิงก์ตรวจสอบผลรางวัล', base + 'result.html', true],
-    ['จอ Display (โปรเจกเตอร์)', base + 'display.html', false],
-    ['หน้ากดสุ่ม (พิธีกร)', base + 'draw.html', false],
-    ['จุดรับรางวัล (เจ้าหน้าที่)', base + 'desk.html', false]
+    ['QR เช็คอินหน้างาน', withOrg(base + 'checkin.html'), true],
+    ['ลิงก์ตรวจสอบผลรางวัล', withOrg(base + 'result.html'), true],
+    ['จอ Display (โปรเจกเตอร์)', withOrg(base + 'display.html'), false],
+    ['หน้ากดสุ่ม (พิธีกร)', withOrg(base + 'draw.html'), false],
+    ['จุดรับรางวัล (เจ้าหน้าที่)', withOrg(base + 'desk.html'), false]
   ];
   $('links').innerHTML = items.map(([t, u, qr], i) => `<div class="stat" style="text-align:center">
     <div style="color:var(--gold2);font-weight:700">${esc(t)}</div>
@@ -217,16 +219,16 @@ async function confirmImport() {
     it.group = id;
   });
   try {
-    if (newGroups) await setDoc(doc(db, 'settings', 'event'), { groups }, { merge: true });
+    if (newGroups) await setDoc(doc(db, P('settings'), 'event'), { groups }, { merge: true });
     let added = 0, updated = 0;
     for (let i = 0; i < items.length; i += 200) {
       const b = writeBatch(db);
       items.slice(i, i + 200).forEach(it => {
         const pub = { name: it.name, department: it.department, phoneMasked: maskPhone(it.phone), note: it.note, updatedAt: serverTimestamp() };
         if (ix.group >= 0) pub.group = it.group;          // มีคอลัมน์กลุ่ม = ตั้งตามไฟล์
-        if (it.status === 'update') { b.update(doc(db, 'people', it.code), pub); updated++; }
-        else { b.set(doc(db, 'people', it.code), { group: '', ...pub, checkedIn: false, checkedInAt: null, win: null, createdAt: serverTimestamp() }); added++; }
-        b.set(doc(db, 'people_private', it.code), { phone: it.phone });
+        if (it.status === 'update') { b.update(doc(db, P('people'), it.code), pub); updated++; }
+        else { b.set(doc(db, P('people'), it.code), { group: '', ...pub, checkedIn: false, checkedInAt: null, win: null, createdAt: serverTimestamp() }); added++; }
+        b.set(doc(db, P('people_private'), it.code), { phone: it.phone });
       });
       await b.commit();
       btn.textContent = `กำลังนำเข้า ${Math.min(i + 200, items.length)}/${items.length}...`;
@@ -264,18 +266,18 @@ function renderPeople() {
       <td class="row" style="flex-wrap:nowrap"><button class="${p.checkedIn ? 'darkbtn' : 'gold'} small" data-ci="${esc(p.code)}">${p.checkedIn ? 'ยกเลิกเช็คอิน' : 'เช็คอิน'}</button>
         <button class="danger small" data-del="${esc(p.code)}" ${w && w.status !== 'cancelled' ? 'disabled title="มีผลรางวัลอยู่"' : ''}>ลบ</button></td></tr>`;
   }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีรายชื่อ</td></tr>';
-  $('pRows').querySelectorAll('[data-grp]').forEach(s => s.onchange = () => updateDoc(doc(db, 'people', s.dataset.grp), { group: s.value }).then(() => toast('เปลี่ยนกลุ่มแล้ว')).catch(showErr));
+  $('pRows').querySelectorAll('[data-grp]').forEach(s => s.onchange = () => updateDoc(doc(db, P('people'), s.dataset.grp), { group: s.value }).then(() => toast('เปลี่ยนกลุ่มแล้ว')).catch(showErr));
   $('pRows').querySelectorAll('[data-ci]').forEach(b => b.onclick = () => toggleCheckin(b.dataset.ci));
   $('pRows').querySelectorAll('[data-del]').forEach(b => b.onclick = () => deletePerson(b.dataset.del));
 }
 async function toggleCheckin(code) {
   const p = people.find(x => x.code === code); if (!p) return;
-  try { await updateDoc(doc(db, 'people', code), p.checkedIn ? { checkedIn: false, checkedInAt: null } : { checkedIn: true, checkedInAt: serverTimestamp() }); }
+  try { await updateDoc(doc(db, P('people'), code), p.checkedIn ? { checkedIn: false, checkedInAt: null } : { checkedIn: true, checkedInAt: serverTimestamp() }); }
   catch (e) { showErr(e); }
 }
 async function deletePerson(code) {
   if (!confirm('ลบรายชื่อ ' + code + ' ?')) return;
-  try { const b = writeBatch(db); b.delete(doc(db, 'people', code)); b.delete(doc(db, 'people_private', code)); await b.commit(); toast('ลบแล้ว'); }
+  try { const b = writeBatch(db); b.delete(doc(db, P('people'), code)); b.delete(doc(db, P('people_private'), code)); await b.commit(); toast('ลบแล้ว'); }
   catch (e) { showErr(e); }
 }
 function exportPeople() {
@@ -295,8 +297,8 @@ async function addPrize() {
     const data = file ? await resizeImage(file) : '';
     const b = writeBatch(db);
     const groups = [...$('nGroups').querySelectorAll('input:checked')].map(x => x.value);
-    b.set(doc(db, 'prizes', id), { name, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
-    if (data) b.set(doc(db, 'prizeImages', id), { data });
+    b.set(doc(db, P('prizes'), id), { name, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
+    if (data) b.set(doc(db, P('prizeImages'), id), { data });
     await b.commit();
     $('nName').value = ''; $('nQty').value = 1; $('nOrder').value = order + 1; $('nImg').value = '';
     $('nGroups').querySelectorAll('input').forEach(x => x.checked = false);
@@ -308,7 +310,7 @@ async function prizeThumb(p) {
   if (!p.hasImage) return '';
   if (!(key in imgs)) {
     imgs[key] = '';
-    try { const s = await getDoc(doc(db, 'prizeImages', p.id)); imgs[key] = s.exists() ? s.data().data : ''; }
+    try { const s = await getDoc(doc(db, P('prizeImages'), p.id)); imgs[key] = s.exists() ? s.data().data : ''; }
     catch (e) { /* ignore */ }
     renderPrizes();
   }
@@ -347,19 +349,19 @@ async function savePrize(id, name, qty, order, file, groups) {
   try {
     const b = writeBatch(db);
     const upd = { name, quantity: qty, order: Number(order) || 0, groups: groups || [] };
-    if (file) { const data = await resizeImage(file); b.set(doc(db, 'prizeImages', id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
-    b.update(doc(db, 'prizes', id), upd);
+    if (file) { const data = await resizeImage(file); b.set(doc(db, P('prizeImages'), id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
+    b.update(doc(db, P('prizes'), id), upd);
     await b.commit(); toast('บันทึกรางวัลแล้ว');
   } catch (e) { showErr(e); }
 }
 async function removeImage(id) {
-  try { const b = writeBatch(db); b.delete(doc(db, 'prizeImages', id)); b.update(doc(db, 'prizes', id), { hasImage: false, imageVer: Date.now() }); await b.commit(); }
+  try { const b = writeBatch(db); b.delete(doc(db, P('prizeImages'), id)); b.update(doc(db, P('prizes'), id), { hasImage: false, imageVer: Date.now() }); await b.commit(); }
   catch (e) { showErr(e); }
 }
 async function deletePrize(id) {
   const p = prizes.find(x => x.id === id);
   if (!p || !confirm('ลบรางวัล "' + p.name + '" ?')) return;
-  try { const b = writeBatch(db); b.delete(doc(db, 'prizes', id)); b.delete(doc(db, 'prizeImages', id)); await b.commit(); toast('ลบรางวัลแล้ว'); }
+  try { const b = writeBatch(db); b.delete(doc(db, P('prizes'), id)); b.delete(doc(db, P('prizeImages'), id)); await b.commit(); toast('ลบรางวัลแล้ว'); }
   catch (e) { showErr(e); }
 }
 
@@ -379,10 +381,10 @@ async function restoreWinner(id) {
   if (!w || !confirm(`ยกเลิกผล "${w.prizeName}" ของ ${w.name} และคืนสิทธิ์ให้ลุ้นใหม่?`)) return;
   try {
     await runTransaction(db, async (tx) => {
-      const wr = doc(db, 'winners', id), ws = await tx.get(wr);
+      const wr = doc(db, P('winners'), id), ws = await tx.get(wr);
       if (!ws.exists()) throw new Error('ไม่พบรายการ');
       const d = ws.data(); if (d.status === 'cancelled') return;
-      const pr = doc(db, 'prizes', d.prizeId), pe = doc(db, 'people', d.code), sr = doc(db, 'stage', 'current');
+      const pr = doc(db, P('prizes'), d.prizeId), pe = doc(db, P('people'), d.code), sr = doc(db, P('stage'), 'current');
       const ps = await tx.get(pr), pes = await tx.get(pe), st = await tx.get(sr);
       tx.update(wr, { status: 'cancelled', decidedAt: serverTimestamp(), decidedBy: me });
       if (pes.exists() && pes.data().win && pes.data().win.roundId === d.roundId) tx.update(pe, { win: null });
@@ -411,7 +413,7 @@ function renderUsers() {
     <td>${r.email === me ? '<span class="note">บัญชีของคุณ</span>' : `<button class="danger small" data-rm="${esc(r.email)}">ถอนสิทธิ์</button>`}</td></tr>`).join('');
   $('uRows').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
     if (!confirm('ถอนสิทธิ์ ' + b.dataset.rm + ' ?')) return;
-    try { await deleteDoc(doc(db, 'roles', b.dataset.rm)); toast('ถอนสิทธิ์แล้ว'); } catch (e) { showErr(e); }
+    try { await deleteDoc(doc(db, P('roles'), b.dataset.rm)); toast('ถอนสิทธิ์แล้ว'); } catch (e) { showErr(e); }
   });
 }
 async function addUser() {
@@ -427,7 +429,7 @@ async function addUser() {
       catch (e) { if (e.code !== 'auth/email-already-in-use') throw e; toast('บัญชีมีอยู่แล้ว จะเพิ่มเฉพาะสิทธิ์'); }
       await signOut(a2).catch(() => {});
     }
-    await setDoc(doc(db, 'roles', email), { role, addedBy: me, addedAt: serverTimestamp() });
+    await setDoc(doc(db, P('roles'), email), { role, addedBy: me, addedAt: serverTimestamp() });
     $('uEmail').value = ''; $('uPass').value = '';
     toast('เพิ่มผู้ใช้ ' + email + ' (' + role + ') แล้ว');
   } catch (e) { showErr(e); } finally { btn.disabled = false; }
@@ -449,12 +451,12 @@ async function commitChunks(ops) {
 async function resetDraws() {
   if (!confirmWord('RESET', 'ล้างผลการจับรางวัลทั้งหมด (ทุกคนกลับมามีสิทธิ์ลุ้น และจำนวนรางวัลกลับเป็นเต็ม)')) return;
   try {
-    const ws = await getDocs(collection(db, 'winners'));
+    const ws = await getDocs(collection(db, P('winners')));
     const ops = [];
     ws.docs.forEach(d => ops.push(b => b.delete(d.ref)));
-    people.filter(p => p.win).forEach(p => ops.push(b => b.update(doc(db, 'people', p.code), { win: null })));
-    prizes.forEach(p => ops.push(b => b.update(doc(db, 'prizes', p.id), { claimed: 0, pending: 0 })));
-    ops.push(b => b.set(doc(db, 'stage', 'current'), { phase: 'idle', updatedAt: serverTimestamp(), by: me }));
+    people.filter(p => p.win).forEach(p => ops.push(b => b.update(doc(db, P('people'), p.code), { win: null })));
+    prizes.forEach(p => ops.push(b => b.update(doc(db, P('prizes'), p.id), { claimed: 0, pending: 0 })));
+    ops.push(b => b.set(doc(db, P('stage'), 'current'), { phase: 'idle', updatedAt: serverTimestamp(), by: me }));
     await commitChunks(ops);
     $('toolMsg').textContent = 'ล้างผลการจับรางวัลเรียบร้อย'; toast('ล้างผลแล้ว');
   } catch (e) { showErr(e); }
@@ -462,7 +464,7 @@ async function resetDraws() {
 async function resetCheckins() {
   if (!confirmWord('RESET', 'ล้างสถานะเช็คอินของทุกคน')) return;
   try {
-    await commitChunks(people.filter(p => p.checkedIn).map(p => b => b.update(doc(db, 'people', p.code), { checkedIn: false, checkedInAt: null })));
+    await commitChunks(people.filter(p => p.checkedIn).map(p => b => b.update(doc(db, P('people'), p.code), { checkedIn: false, checkedInAt: null })));
     $('toolMsg').textContent = 'ล้างสถานะเช็คอินเรียบร้อย'; toast('ล้างเช็คอินแล้ว');
   } catch (e) { showErr(e); }
 }
@@ -471,7 +473,7 @@ async function deleteAllPeople() {
   if (!confirmWord('DELETE', `ลบรายชื่อทั้งหมด ${people.length} คน`)) return;
   try {
     const ops = [];
-    people.forEach(p => { ops.push(b => b.delete(doc(db, 'people', p.code))); ops.push(b => b.delete(doc(db, 'people_private', p.code))); });
+    people.forEach(p => { ops.push(b => b.delete(doc(db, P('people'), p.code))); ops.push(b => b.delete(doc(db, P('people_private'), p.code))); });
     await commitChunks(ops);
     $('toolMsg').textContent = 'ลบรายชื่อทั้งหมดแล้ว'; toast('ลบรายชื่อแล้ว');
   } catch (e) { showErr(e); }
@@ -497,7 +499,7 @@ function renderGroups() {
   $('pGroup').innerHTML = '<option value="">ทุกกลุ่ม</option>' + gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('') + '<option value="__none">ไม่ระบุกลุ่ม</option>';
   $('pGroup').value = [...$('pGroup').options].some(o => o.value === cur) ? cur : '';
 }
-async function saveGroups(groups) { await setDoc(doc(db, 'settings', 'event'), { groups }, { merge: true }); }
+async function saveGroups(groups) { await setDoc(doc(db, P('settings'), 'event'), { groups }, { merge: true }); }
 async function addGroup() {
   const name = $('gName').value.trim();
   if (!name) return toast('กรุณาระบุชื่อกลุ่ม');
@@ -516,8 +518,8 @@ async function deleteGroup(id) {
   if (!confirm(`ลบกลุ่ม "${g.name}"? สมาชิก ${members.length} คนจะกลายเป็น "ไม่ระบุกลุ่ม" และรางวัลที่จำกัดกลุ่มนี้จะไม่นับกลุ่มนี้อีก`)) return;
   try {
     await commitChunks([
-      ...members.map(p => b => b.update(doc(db, 'people', p.code), { group: '' })),
-      ...prizes.filter(p => (p.groups || []).includes(id)).map(p => b => b.update(doc(db, 'prizes', p.id), { groups: p.groups.filter(x => x !== id) }))
+      ...members.map(p => b => b.update(doc(db, P('people'), p.code), { group: '' })),
+      ...prizes.filter(p => (p.groups || []).includes(id)).map(p => b => b.update(doc(db, P('prizes'), p.id), { groups: p.groups.filter(x => x !== id) }))
     ]);
     await saveGroups(settings.groups.filter(x => x.id !== id));
     toast('ลบกลุ่มแล้ว');
@@ -532,7 +534,7 @@ function renderScreenPrizes() {
   $('screenPrizes').innerHTML = prizes.map(p => `<button class="darkbtn" data-sp="${esc(p.id)}">${esc(p.name)}<br><span class="note">${p.claimed || 0}/${p.quantity || 0} • ${esc(groupLabel(p, settings))}</span></button>`).join('') || '<p class="muted">ยังไม่มีรางวัล</p>';
   $('screenPrizes').querySelectorAll('[data-sp]').forEach(b => b.onclick = () => {
     const p = prizes.find(x => x.id === b.dataset.sp); if (!p) return;
-    setDoc(doc(db, 'stage', 'current'), { phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
+    setDoc(doc(db, P('stage'), 'current'), { phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
       roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).then(() => toast('จอแสดง: ' + p.name)).catch(showErr);
   });
 }
@@ -545,7 +547,7 @@ async function setScreen(phase) {
       names: winners.filter(w => w.prizeId === p.id && inc.includes(w.status)).map(w => ({ name: w.name, department: w.department || '' }))
     })).filter(b => b.names.length);
   }
-  try { await setDoc(doc(db, 'stage', 'current'), data); toast('เปลี่ยนจอแล้ว'); } catch (e) { showErr(e); }
+  try { await setDoc(doc(db, P('stage'), 'current'), data); toast('เปลี่ยนจอแล้ว'); } catch (e) { showErr(e); }
 }
 
 /* ---------------- ธีม ---------------- */
@@ -559,7 +561,7 @@ async function applyPreset(key) {
   else if (p.clearBackdrop) backdrop = { ...cur, on: false, preset: null };
   else if (cur.preset) backdrop = { ...cur, preset: null, on: !!cur.ver };
   try {
-    await setDoc(doc(db, 'settings', 'event'), { theme: { ...p.colors }, themePreset: key, backdrop }, { merge: true });
+    await setDoc(doc(db, P('settings'), 'event'), { theme: { ...p.colors }, themePreset: key, backdrop }, { merge: true });
     fillColors(p.colors);
     toast('ใช้ธีม ' + p.name + ' แล้ว');
   } catch (e) { showErr(e); }
@@ -579,21 +581,63 @@ function fillTheme() {
 }
 async function saveTheme() {
   const theme = {}; for (const k in CKEYS) theme[k] = $(CKEYS[k]).value;
-  try { await setDoc(doc(db, 'settings', 'event'), { theme }, { merge: true }); toast('บันทึกธีมแล้ว'); } catch (e) { showErr(e); }
+  try { await setDoc(doc(db, P('settings'), 'event'), { theme }, { merge: true }); toast('บันทึกธีมแล้ว'); } catch (e) { showErr(e); }
 }
 async function saveBackdrop() {
   const f = $('bdFile').files[0], cur = settings.backdrop || {};
   const btn = $('saveBd'); btn.disabled = true;
   try {
     let ver = cur.ver || 0;
-    if (f) { const data = await resizeImage(f, 1920); await setDoc(doc(db, 'assets', 'backdrop'), { data }); ver = Date.now(); }
+    if (f) { const data = await resizeImage(f, 1920); await setDoc(doc(db, P('assets'), 'backdrop'), { data }); ver = Date.now(); }
     if (!ver && !cur.preset) return toast('กรุณาเลือกรูปภาพ');
-    await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: f ? true : $('bdOn').checked, ver, dim: Number($('bdDim').value), scope: $('bdScope').value, preset: f ? null : (cur.preset || null) } }, { merge: true });
+    await setDoc(doc(db, P('settings'), 'event'), { backdrop: { on: f ? true : $('bdOn').checked, ver, dim: Number($('bdDim').value), scope: $('bdScope').value, preset: f ? null : (cur.preset || null) } }, { merge: true });
     $('bdFile').value = ''; toast('บันทึกภาพพื้นหลังแล้ว');
   } catch (e) { showErr(e); } finally { btn.disabled = false; }
 }
 async function removeBackdrop() {
   if (!confirm('ลบภาพพื้นหลัง?')) return;
-  try { await deleteDoc(doc(db, 'assets', 'backdrop')); await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: false, ver: 0, dim: 0.55, scope: 'all', preset: null } }, { merge: true }); toast('ลบภาพพื้นหลังแล้ว'); }
+  try { await deleteDoc(doc(db, P('assets'), 'backdrop')); await setDoc(doc(db, P('settings'), 'event'), { backdrop: { on: false, ver: 0, dim: 0.55, scope: 'all', preset: null } }, { merge: true }); toast('ลบภาพพื้นหลังแล้ว'); }
   catch (e) { showErr(e); }
+}
+
+/* ---------------- หน่วยงาน (เฉพาะผู้ดูแลสูงสุด = admin ของหน่วยงานหลัก) ---------------- */
+let orgList = [];
+function initOrgAdmin(isSuper, orgs) {
+  $('orgAdmin').classList.toggle('hidden', !isSuper);
+  if (!isSuper) return;
+  orgList = orgs;
+  onSnapshot(doc(db, 'meta', 'orgs'), s => {
+    const list = (s.exists() && Array.isArray(s.data().list)) ? s.data().list : [];
+    orgList = list.some(o => o.id === MAIN) ? list : [{ id: MAIN, name: 'หน่วยงานหลัก' }, ...list];
+    renderOrgs();
+  }, showErr);
+  $('addOrg').onclick = addOrg;
+}
+function renderOrgs() {
+  $('orgRows').innerHTML = orgList.map(o => `<tr><td><code>${esc(o.id)}</code>${o.id === ORG ? ' <span class="status ok">กำลังจัดการ</span>' : ''}</td>
+    <td>${esc(o.name)}</td><td class="note">${o.id === MAIN ? 'ข้อมูลเดิม (ราก)' : 'orgs/' + esc(o.id)}</td>
+    <td class="row" style="flex-wrap:nowrap"><button class="darkbtn small" data-oren="${esc(o.id)}">แก้ชื่อ</button>
+      ${o.id === ORG ? '' : `<button class="gold small" data-ogo="${esc(o.id)}">จัดการหน่วยงานนี้</button>`}</td></tr>`).join('');
+  $('orgRows').querySelectorAll('[data-oren]').forEach(b => b.onclick = () => renameOrg(b.dataset.oren));
+  $('orgRows').querySelectorAll('[data-ogo]').forEach(b => b.onclick = () => switchOrg(b.dataset.ogo));
+}
+async function saveOrgs(list) { await setDoc(doc(db, 'meta', 'orgs'), { list, updatedAt: serverTimestamp(), updatedBy: me }); }
+async function addOrg() {
+  const id = $('oId').value.trim().toLowerCase(), name = $('oName').value.trim();
+  if (!validOrgId(id)) return toast('รหัสหน่วยงานใช้ a-z, 0-9 และ - เท่านั้น (ไม่เกิน 30 ตัว)');
+  if (!name) return toast('กรุณาระบุชื่อหน่วยงาน');
+  if (orgList.some(o => o.id === id)) return toast('มีรหัสหน่วยงานนี้แล้ว');
+  try {
+    await saveOrgs([...orgList, { id, name }]);
+    // ตั้งค่าเริ่มต้นของหน่วยงานใหม่ (ชื่องาน)
+    await setDoc(doc(db, 'orgs/' + id + '/settings', 'event'), { eventName: name + ' LUCKY DRAW', createdAt: serverTimestamp() }, { merge: true });
+    $('oId').value = ''; $('oName').value = '';
+    toast('เพิ่มหน่วยงาน ' + name + ' แล้ว');
+  } catch (e) { showErr(e); }
+}
+async function renameOrg(id) {
+  const o = orgList.find(x => x.id === id); if (!o) return;
+  const name = (prompt('ชื่อหน่วยงาน', o.name) || '').trim();
+  if (!name || name === o.name) return;
+  try { await saveOrgs(orgList.map(x => x.id === id ? { ...x, name } : x)); toast('แก้ชื่อแล้ว'); } catch (e) { showErr(e); }
 }

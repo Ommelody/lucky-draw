@@ -1,3 +1,4 @@
+import { P } from './org.js';
 import { db } from './fb.js';
 import {
   collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
@@ -7,7 +8,7 @@ import { liveTheme } from './live-theme.js';
 import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS } from './ui.js';
 
-const stageRef = () => doc(db, 'stage', 'current');
+const stageRef = () => doc(db, P('stage'), 'current');
 let me = '', prizes = [], sel = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
 const imgCache = {};
 const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claimed) || 0) - (Number(p.pending) || 0));
@@ -15,8 +16,8 @@ const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claim
 liveTheme('draw');
 gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีกร)', ({ email }) => {
   me = email;
-  onSnapshot(doc(db, 'settings', 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; renderPrizes(); renderSel(); }, showErr);
-  onSnapshot(query(collection(db, 'prizes'), orderBy('order')), snap => {
+  onSnapshot(doc(db, P('settings'), 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; renderPrizes(); renderSel(); }, showErr);
+  onSnapshot(query(collection(db, P('prizes')), orderBy('order')), snap => {
     prizes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPrizes(); renderSel();
   }, showErr);
@@ -49,7 +50,7 @@ async function selectPrize(id) {
   if (changed) {
     winners = [];
     if (unsubW) unsubW();
-    unsubW = onSnapshot(query(collection(db, 'winners'), where('prizeId', '==', id)), snap => {
+    unsubW = onSnapshot(query(collection(db, P('winners')), where('prizeId', '==', id)), snap => {
       winners = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       renderSel();
     }, showErr);
@@ -68,7 +69,7 @@ async function loadImg(p) {
   if (!p.hasImage) { img.classList.add('hidden'); return; }
   const key = p.id + ':' + (p.imageVer || 0);
   if (!(key in imgCache)) {
-    try { const s = await getDoc(doc(db, 'prizeImages', p.id)); imgCache[key] = s.exists() ? s.data().data : ''; } catch (e) { imgCache[key] = ''; }
+    try { const s = await getDoc(doc(db, P('prizeImages'), p.id)); imgCache[key] = s.exists() ? s.data().data : ''; } catch (e) { imgCache[key] = ''; }
   }
   if (sel !== p.id) return;
   if (isImageData(imgCache[key])) { img.src = imgCache[key]; img.classList.remove('hidden'); } else img.classList.add('hidden');
@@ -120,7 +121,7 @@ async function draw() {
   try {
     const conds = [where('win', '==', null)];
     if (settings.requireCheckin) conds.push(where('checkedIn', '==', true));
-    const snap = await getDocs(query(collection(db, 'people'), ...conds));
+    const snap = await getDocs(query(collection(db, P('people')), ...conds));
     const allowed = (p.groups || []).length ? new Set(p.groups) : null;   // กลุ่มที่มีสิทธิ์ลุ้นรางวัลนี้
     const pool = shuffle(snap.docs.map(d => ({ code: d.id, ...d.data() })).filter(x => !allowed || allowed.has(x.group || '')));
     if (!pool.length) throw new Error('ไม่มีผู้มีสิทธิ์ลุ้นรางวัลนี้' + (allowed ? ` ในกลุ่ม ${groupLabel(p, settings)}` : '') + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
@@ -134,7 +135,7 @@ async function draw() {
     spinning = true;
 
     const picked = await runTransaction(db, async (tx) => {
-      const prizeRef = doc(db, 'prizes', p.id);
+      const prizeRef = doc(db, P('prizes'), p.id);
       const ps = await tx.get(prizeRef);
       if (!ps.exists()) throw new Error('ไม่พบรางวัล');
       const pd = ps.data();
@@ -144,7 +145,7 @@ async function draw() {
       const out = [];
       for (const c of pool) {
         if (out.length >= want) break;
-        const s = await tx.get(doc(db, 'people', c.code));
+        const s = await tx.get(doc(db, P('people'), c.code));
         if (!s.exists()) continue;
         const d = s.data();
         if (d.win) continue;                                   // ได้แล้วคัดออก
@@ -155,8 +156,8 @@ async function draw() {
       if (!out.length) throw new Error('ไม่มีผู้มีสิทธิ์เหลืออยู่');
       const win = { prizeId: p.id, prizeName: String(pd.name || ''), status: 'pending', roundId, at: serverTimestamp() };
       out.forEach(w => {
-        tx.update(doc(db, 'people', w.code), { win });
-        tx.set(doc(db, 'winners', roundId + '_' + w.code), {
+        tx.update(doc(db, P('people'), w.code), { win });
+        tx.set(doc(db, P('winners'), roundId + '_' + w.code), {
           code: w.code, name: w.name, department: w.department, prizeId: p.id, prizeName: win.prizeName,
           roundId, status: 'pending', drawnAt: serverTimestamp(), drawnBy: me, decidedAt: null, decidedBy: null
         });

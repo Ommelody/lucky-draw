@@ -4,6 +4,7 @@
  *   spinning  พิธีกรกดหมุน     -> ช่องรายชื่อตามจำนวนที่สุ่ม วนชื่อทันที
  *   revealed  ได้ผลแล้ว         -> วนอย่างน้อย MIN_SPIN แล้วช้าลงและเฉลยทุกคน (+ อัปเดตสถานะรับสิทธิ์/สละสิทธิ์)
  */
+import { P, withOrg } from './org.js';
 import { db, requireConfig } from './fb.js';
 import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { $, esc, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
@@ -17,12 +18,12 @@ let prizeUnsub = null, watchedPrize = null, claimMode = 'desk', lastStage = null
 const imgCache = {};
 
 if (requireConfig()) {
-  onSnapshot(doc(db, 'settings', 'event'), s => {
+  onSnapshot(doc(db, P('settings'), 'event'), s => {
     const d = { ...DEFAULT_SETTINGS, ...(s.data() || {}) };
     $('evName').textContent = d.eventName; $('evSub').textContent = d.subtitle;
     claimMode = d.claimMode; updateClaimQr();
   }, () => {});
-  onSnapshot(doc(db, 'stage', 'current'), s => { lastStage = s.data() || { phase: 'idle' }; handle(lastStage); first = false; updateClaimQr(); }, () => {});
+  onSnapshot(doc(db, P('stage'), 'current'), s => { lastStage = s.data() || { phase: 'idle' }; handle(lastStage); first = false; updateClaimQr(); }, () => {});
 }
 
 const SCREENS = ['vWelcome', 'vCheckin', 'vSummary', 'vPrize'];
@@ -31,7 +32,7 @@ const siteBase = () => location.href.replace(/[^/]*([?#].*)?$/, '');
 
 function showCheckin() {
   if (window.qrcode && !$('checkinQr').src) {
-    const q = window.qrcode(0, 'M'); q.addData(siteBase() + 'checkin.html'); q.make();
+    const q = window.qrcode(0, 'M'); q.addData(withOrg(siteBase() + 'checkin.html')); q.make();
     $('checkinQr').src = q.createDataURL(10, 2);
   }
   showScreen('vCheckin');
@@ -85,7 +86,7 @@ function updateClaimQr() {
   const box = $('vClaim');
   const show = claimMode === 'self' && view.mode === 'revealed' && lastStage && (lastStage.winners || []).some(w => !w.status || w.status === 'pending');
   if (show && !qrMade && window.qrcode) {
-    const q = window.qrcode(0, 'M'); q.addData(location.href.replace(/[^/]*([?#].*)?$/, '') + 'result.html'); q.make();
+    const q = window.qrcode(0, 'M'); q.addData(withOrg(location.href.replace(/[^/]*([?#].*)?$/, '') + 'result.html')); q.make();
     $('claimQr').src = q.createDataURL(8, 2); qrMade = true;
   }
   box.classList.toggle('hidden', !(show && qrMade));
@@ -95,7 +96,7 @@ function watchPrize(id) {
   if (id === watchedPrize) return;
   watchedPrize = id; if (prizeUnsub) prizeUnsub(); prizeUnsub = null; $('pMeta').textContent = '';
   if (!id) return;
-  prizeUnsub = onSnapshot(doc(db, 'prizes', id), s => {
+  prizeUnsub = onSnapshot(doc(db, P('prizes'), id), s => {
     const d = s.data() || {};
     $('pMeta').textContent = `จำนวน ${d.quantity || 0} รางวัล` + (d.claimed ? ` • มอบแล้ว ${d.claimed}` : '') + (lastStage && lastStage.groupNames && lastStage.groupNames !== 'ทุกกลุ่ม' ? ` • สิทธิ์ลุ้น: ${lastStage.groupNames}` : '');
   }, () => {});
@@ -106,7 +107,7 @@ async function setImage(s) {
   if (!s.hasImage) { img.classList.add('hidden'); return; }
   const key = s.prizeId + ':' + (s.imageVer || 0);
   if (!(key in imgCache)) {
-    try { const d = await getDoc(doc(db, 'prizeImages', s.prizeId)); imgCache[key] = d.exists() ? d.data().data : ''; } catch (e) { imgCache[key] = ''; }
+    try { const d = await getDoc(doc(db, P('prizeImages'), s.prizeId)); imgCache[key] = d.exists() ? d.data().data : ''; } catch (e) { imgCache[key] = ''; }
   }
   if (watchedPrize !== s.prizeId) return;
   if (isImageData(imgCache[key])) { if (img.src !== imgCache[key]) img.src = imgCache[key]; img.classList.remove('hidden'); }

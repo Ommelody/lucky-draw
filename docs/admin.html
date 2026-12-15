@@ -151,7 +151,17 @@
 
   <!-- ผู้ใช้งาน -->
   <section id="tUsers" class="panel hidden">
-    <h2>ผู้ใช้งานระบบ</h2>
+    <div id="orgAdmin" class="hidden" style="margin-bottom:26px">
+      <h2>หน่วยงาน (ฐานข้อมูลแยกกัน)</h2>
+      <p class="note">แต่ละหน่วยงานมีรายชื่อ ของรางวัล ผลการจับรางวัล ผู้ใช้งาน ธีม และจอ Display ของตัวเอง ไม่ปนกัน • ผู้ดูแลของหน่วยงานหลักเข้าได้ทุกหน่วยงาน • ลิงก์และ QR ของแต่ละหน่วยงานดูได้ที่แท็บ "ตั้งค่างาน &amp; ลิงก์" หลังสลับไปหน่วยงานนั้น</p>
+      <div class="row">
+        <div class="field" style="max-width:220px"><label for="oId">รหัสหน่วยงาน (อังกฤษ)</label><input id="oId" placeholder="เช่น tuh"></div>
+        <div class="field"><label for="oName">ชื่อหน่วยงาน</label><input id="oName" placeholder="เช่น โรงพยาบาลธรรมศาสตร์ฯ"></div>
+        <button class="gold" id="addOrg" style="margin-top:26px">เพิ่มหน่วยงาน</button>
+      </div>
+      <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รหัส</th><th>ชื่อหน่วยงาน</th><th>ที่เก็บข้อมูล</th><th></th></tr></thead><tbody id="orgRows"></tbody></table></div>
+    </div>
+    <h2>ผู้ใช้งานระบบ (เฉพาะหน่วยงานนี้)</h2>
     <p class="note">admin = ตั้งค่าได้ทั้งหมด • controller = ใช้หน้ากดสุ่มเท่านั้น • ใส่รหัสผ่านเพื่อสร้างบัญชีใหม่ (เว้นว่างถ้าบัญชีมีอยู่แล้ว)</p>
     <div class="row">
       <div class="field"><label for="uEmail">อีเมล</label><input id="uEmail" type="email"></div>
