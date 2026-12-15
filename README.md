@@ -1,52 +1,56 @@
-# Lucky Draw - Golden Night Edition (v3)
+# Lucky Draw - Golden Night Edition (Firebase)
 
-ระบบสุ่มจับรางวัล หน้าเว็บอยู่บน **GitHub Pages** และเก็บข้อมูลใน **Google Sheets**
-โดยมี Apps Script ขนาดเล็กใน Sheet ทำหน้าที่เป็น JSON API (เว็บบน GitHub เขียนลง Sheet ตรง ๆ อย่างปลอดภัยไม่ได้ จึงต้องมีตัวกลางนี้)
+ระบบสุ่มจับรางวัลเต็มรูปแบบ หน้าเว็บอยู่บน **GitHub Pages** ข้อมูลอยู่ใน **Firebase (Cloud Firestore + Authentication)**
+จอ Display อัปเดตแบบ real-time ผ่าน Firestore (ไม่ต้อง polling)
 
-```
-เบราว์เซอร์ (GitHub Pages: docs/)  --fetch POST-->  Apps Script (apps-script/Code.gs)  -->  Google Sheets
-```
+## หน้าในระบบ (`docs/`)
+| หน้า | ใช้ทำอะไร | เข้าสู่ระบบ |
+| --- | --- | --- |
+| `display.html` | จอโปรเจกเตอร์: แสดงรูปและชื่อรางวัลเมื่อพิธีกรเลือก, หมุนรายชื่อ, เฉลยผู้โชคดีทุกคน (ดับเบิลคลิก = เต็มจอ) | ไม่ต้อง |
+| `draw.html` | หน้ากดสุ่ม: เลือกรางวัล > เริ่มหมุน > รับสิทธิ์ / สละสิทธิ์ > สุ่มใหม่ตามจำนวนที่ขาด | admin / controller |
+| `admin.html` | ตั้งค่างาน, อัปโหลดรายชื่อ, ของรางวัลและรูป, ผู้ได้รับรางวัล (ส่งออก CSV / คืนสิทธิ์), ผู้ใช้งาน, QR, ล้างข้อมูล | admin |
+| `checkin.html` | เช็คอินด้วยตนเอง: สแกน QR หน้างาน แล้วกรอกรหัสพนักงาน (หรือสแกน QR บัตร) ระบบแสดงชื่อ หน่วยงาน เบอร์ (ปิดบัง) หมายเหตุ ให้ยืนยัน | ไม่ต้อง |
+| `result.html` | ตรวจสอบผลด้วยรหัสพนักงาน: ได้รางวัลแสดงชื่อรางวัล ไม่ได้แสดงข้อความที่ตั้งค่าได้ (ค่าเริ่มต้น "ใกล้แล้ว ปีหน้าลองใหม่นะ") | ไม่ต้อง |
 
-## โครงสร้าง
-- `docs/` หน้าเว็บ (เปิด GitHub Pages ที่โฟลเดอร์นี้)
-  - `index.html` เมนูเข้าหน้าใช้งาน
-  - `controller.html` พิธีกร (มือถือ), `admin.html` Admin, `display.html` จอโปรเจกเตอร์
-  - `config.js` เก็บ API URL ของ Apps Script (แก้ที่เดียว ใช้ร่วมกันทุกเครื่อง)
-- `apps-script/Code.gs` API + ตรรกะสุ่มและบันทึกลง Sheets
+## กติกาการสุ่ม
+- สุ่มจากผู้ที่เช็คอินแล้ว (ปิดได้ในตั้งค่า) และยังไม่เคยได้รางวัล: **ได้แล้วคัดออก**
+- รางวัลที่มีหลายชิ้นสุ่มได้หลายคนในรอบเดียว และจอแสดงรายชื่อทุกคน
+- ผู้ถูกสุ่มมีสถานะ "รอยืนยัน" จนพิธีกรกด **รับสิทธิ์** หรือ **สละสิทธิ์** ต้องจัดการให้ครบก่อนสุ่มรอบถัดไป
+- ผู้สละสิทธิ์ไม่ได้ลุ้นต่อ (Admin กด "คืนสิทธิ์" ได้) และระบบเปิดให้สุ่มใหม่เท่าจำนวนที่ยังขาด
+- สุ่มด้วย `crypto.getRandomValues` และบันทึกใน Firestore transaction (กันได้รางวัลซ้ำหรือเกินจำนวน)
 
-## ติดตั้ง
+## ติดตั้ง (ครั้งเดียว)
+1. **Firestore**: Firebase Console > Build > Firestore Database > Create database (Production mode, region `asia-southeast1`)
+2. **Rules**: Firestore > Rules วางเนื้อหาไฟล์ [`firestore.rules`](firestore.rules) ทั้งหมด > Publish
+3. **Authentication**: Build > Authentication > Get started > Sign-in method > เปิด **Email/Password**
+4. **Web app config**: Project settings > General > Your apps > เพิ่ม Web app (`</>`) แล้วคัดลอกค่า `firebaseConfig` มาใส่ใน [`docs/js/firebase-config.js`](docs/js/firebase-config.js)
+5. **Admin คนแรก**
+   - Authentication > Users > Add user (อีเมลและรหัสผ่าน)
+   - Firestore > Start collection `roles` > Document ID = อีเมลนั้นแบบ **ตัวพิมพ์เล็ก** > field `role` (string) = `admin`
+   - ผู้ใช้คนต่อไป (admin/controller) เพิ่มได้จากหน้า Admin > ผู้ใช้งาน
+6. **GitHub Pages**: Settings > Pages > Branch `main` โฟลเดอร์ `/docs` (ใช้ `/root` ก็ได้ มีหน้าเด้งไป `docs/`)
+7. เปิด `admin.html` > ตั้งค่างาน > กดบันทึกหนึ่งครั้ง (สร้างเอกสาร `settings/event` ที่หน้าเช็คอินใช้)
 
-### 1) ฝั่ง Google Sheets / Apps Script
-1. สร้าง Google Spreadsheet ใหม่ แล้วเปิด Extensions > Apps Script
-2. วางเนื้อหา `apps-script/Code.gs` ลงใน `Code.gs`
-3. เลือกฟังก์ชัน `setupSheets` แล้ว Run และอนุญาตสิทธิ์ ระบบจะสร้างชีตและ**สุ่ม PIN** แสดงใน Execution log
-   (ดู/เปลี่ยนได้ที่ Project Settings > Script Properties: `ADMIN_PIN`, `CONTROLLER_PIN`)
-4. Deploy > New deployment > Web app
-   - Execute as: **Me**
-   - Who has access: **Anyone** (จำเป็น เพราะเรียกจากหน้าเว็บบน github.io; การป้องกันอยู่ที่ PIN)
-5. คัดลอก URL ที่ลงท้าย `/exec`
+## เตรียมงาน
+1. Admin > รายชื่อ: ดาวน์โหลดเทมเพลต [`participants-template.csv`](docs/templates/participants-template.csv) (`employee_code, full_name, department, phone, note`) กรอกแล้วอัปโหลด
+2. Admin > ของรางวัล: เพิ่มชื่อ จำนวน ลำดับ และรูป (ระบบย่อรูปอัตโนมัติ เก็บใน Firestore ไม่ต้องใช้ Cloud Storage)
+3. Admin > ตั้งค่างาน & ลิงก์: ดาวน์โหลด QR เช็คอิน พิมพ์ติดหน้างาน
+4. วันงาน: เปิด `display.html` บนเครื่องที่ต่อโปรเจกเตอร์ และ `draw.html` บนมือถือหรือแท็บเล็ตของพิธีกร
+5. จบงาน: เปิด "ให้ตรวจสอบผลรางวัล" แล้วแชร์ลิงก์ `result.html`
 
-หลังแก้ `Code.gs` ต้อง Deploy > Manage deployments > แก้ไข > New version ทุกครั้ง
+## โครงสร้างข้อมูล Firestore
+| คอลเลกชัน | เนื้อหา | ใครอ่าน |
+| --- | --- | --- |
+| `settings/event` | ชื่องาน ข้อความ สวิตช์เช็คอิน/ตรวจผล | ทุกคน |
+| `stage/current` | สถานะจอ Display (idle / ready / spinning / revealed) | ทุกคน |
+| `prizes`, `prizeImages` | ของรางวัล ตัวนับ และรูป (base64) | ทุกคน |
+| `people/{รหัส}` | ชื่อ หน่วยงาน เบอร์ปิดบัง หมายเหตุ เช็คอิน ผลรางวัล | ค้นทีละรหัส: ทุกคน / ทั้งหมด: เจ้าหน้าที่ |
+| `people_private/{รหัส}` | เบอร์โทรเต็ม | Admin |
+| `winners` | ประวัติการสุ่มทุกครั้ง | เจ้าหน้าที่ |
+| `roles/{อีเมล}` | บทบาท admin / controller | Admin |
 
-### 2) ฝั่ง GitHub Pages
-1. Settings > Pages > Source: **Deploy from a branch**, Branch `main`, โฟลเดอร์ `/docs`
-2. ใส่ URL ที่ลงท้าย `/exec` ในไฟล์ `docs/config.js` (ค่า `API_URL`) แล้ว commit/push
-3. เปิด `https://<user>.github.io/lucky-draw/`
-
-## วิธีเตรียมงาน
-1. Admin นำเข้า CSV (`participant_code,full_name,department`, UTF-8; ไฟล์ตัวอย่าง: [`docs/templates/participants-template.csv`](docs/templates/participants-template.csv) ดาวน์โหลดได้จากหน้า Admin) และเพิ่มรางวัล (ใส่ URL รูป https:// ได้)
-2. Check-in ผู้เข้าร่วม (พิมพ์รหัส หรือค้นหาแล้วกดปุ่ม)
-3. เปลี่ยนสถานะเป็น LIVE
-4. เปิด `display.html` บนโน้ตบุ๊กที่ต่อโปรเจกเตอร์ (ดับเบิลคลิกเพื่อเต็มจอ) และ `controller.html` บนมือถือพิธีกร
-5. พิธีกรเลือกรางวัลแล้วกดสุ่ม จอ Display วนชื่อ ~4.5 วินาทีแล้วเฉลยพร้อมพลุกระดาษ
-
-## ชีตที่ระบบสร้าง
-`Config`, `Participants`, `Prizes`, `Winners`, `Logs` ใน Config ตั้ง `require_checkin` เป็น `false` ได้เพื่อสุ่มจากทุกคนที่ active
-
-## ความปลอดภัยและข้อจำกัด
-- API เปิดแบบ Anyone จึงมีใครรู้ URL ก็เรียกได้ การป้องกันอยู่ที่ PIN (ล็อก 5 นาทีเมื่อผิด 5 ครั้ง) ไม่ใช่ระบบยืนยันตัวตนระดับสูง
-- คำสั่ง `display` ไม่ต้อง login และคืนชื่อผู้ชนะล่าสุดกับรายชื่อตัวอย่างสำหรับแอนิเมชัน ควรเผยแพร่ URL เฉพาะผู้เกี่ยวข้อง
-- **อย่าใส่ PIN หรือข้อมูลรายชื่อจริงลงใน repo** (PIN อยู่ใน Script Properties และข้อมูลอยู่ใน Sheet เท่านั้น)
-- Display ใช้ polling ทุก ~1 วินาที (ไม่ใช่ real-time) ข้อมูลฝั่ง Apps Script ถูกแคชและล้างทันทีเมื่อมีการเขียนผ่านระบบ (ถ้าแก้ชีตด้วยมืออาจเห็นผลช้าสูงสุด ~20 วินาที) จอจะเปลี่ยนเป็น "รางวัลถัดไป" ทันทีที่พิธีกรเลือกรางวัล และเริ่มวนชื่อทันทีที่กดสุ่ม; Apps Script มี quota และ latency ควรทดสอบกับบัญชีและเครือข่ายจริงก่อนวันงาน เหมาะกับงาน 300-500 คน
-- การสุ่มและบันทึกผู้ชนะทำบนเซิร์ฟเวอร์ภายใต้ Script Lock และมี requestId กันสุ่มซ้ำเมื่อกดซ้ำหรือเน็ตหลุด
-- ผู้ชนะถูกกันออกจากการสุ่มซ้ำทั้งงาน ยกเว้น Admin ยกเลิกผล (คืนสิทธิ์ให้บุคคลนั้น)
+## ข้อควรทราบ
+- หน้าเช็คอินและตรวจผลเป็นสาธารณะ ใครรู้รหัสพนักงานจะเห็นชื่อ หน่วยงาน หมายเหตุ และเบอร์แบบปิดบังของรหัสนั้น และเช็คอินแทนกันได้ (เปลี่ยนได้เฉพาะจาก "ยังไม่เช็คอิน" เป็น "เช็คอินแล้ว") อย่าใส่ข้อมูลลับในช่องหมายเหตุ
+- ค่า `firebaseConfig` ไม่ใช่ความลับ ความปลอดภัยอยู่ที่ `firestore.rules` อย่าเปิด Firestore แบบ test mode
+- การสร้างบัญชีจากหน้า Admin ต้องเปิด "Enable create (sign-up)" ใน Authentication > Settings > User actions (ผู้ที่สมัครเองแต่ไม่มีบทบาทใน `roles` เข้าระบบไม่ได้)
+- งาน 300-1,000 คนอยู่ในโควตาฟรี (Spark) ของ Firestore
