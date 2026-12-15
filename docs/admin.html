@@ -81,8 +81,7 @@
       ใน Excel ให้ตั้งคอลัมน์รหัสและเบอร์โทรเป็น "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
     <div class="row">
       <a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดเทมเพลต CSV</a>
-      <div class="field"><input type="file" id="csvFile" accept=".csv,text/csv"></div>
-      <button class="gold" id="importBtn">อัปโหลดรายชื่อ</button>
+      <div class="field"><label for="csvFile" style="margin-top:0">เลือกไฟล์ CSV (ระบบจะแสดงรายชื่อให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="csvFile" accept=".csv,text/csv"></div>
     </div>
     <p id="importMsg" class="note"></p>
 
@@ -174,6 +173,28 @@
     </div>
     <p id="toolMsg" class="note"></p>
   </section>
+</div>
+
+<!-- ตรวจสอบรายชื่อก่อนนำเข้า -->
+<div id="impModal" class="modal hidden">
+  <div class="panel" style="width:min(1200px,100%);max-height:92vh;display:flex;flex-direction:column">
+    <div class="row between"><h2 style="margin:0">ตรวจสอบรายชื่อก่อนนำเข้า</h2><span id="impFile" class="note"></span></div>
+    <div id="impStats" class="grid" style="margin:12px 0"></div>
+    <p id="impGroups" class="note"></p>
+    <div class="row">
+      <select id="impFilter" style="max-width:240px"><option value="">ทุกรายการ</option><option value="new">เพิ่มใหม่</option><option value="update">อัปเดต (มีอยู่แล้ว)</option><option value="same">ข้อมูลเดิม ไม่เปลี่ยน</option><option value="skip">ข้าม (ข้อมูลไม่ถูกต้อง)</option></select>
+      <div class="field"><input id="impSearch" placeholder="ค้นหาในไฟล์"></div>
+    </div>
+    <p class="note" style="margin:6px 0">ช่องที่ <span style="background:color-mix(in srgb,var(--gold) 25%,transparent);padding:0 6px;border-radius:4px">ไฮไลต์</span> คือข้อมูลที่จะเปลี่ยนจากเดิม</p>
+    <div class="tablewrap" style="flex:1;max-height:none;min-height:200px">
+      <table><thead><tr><th>บรรทัด</th><th>สถานะ</th><th>รหัส</th><th>ชื่อ</th><th>หน่วยงาน</th><th>เบอร์โทร</th><th>หมายเหตุ</th><th>กลุ่ม</th></tr></thead><tbody id="impRows"></tbody></table>
+    </div>
+    <p id="impInfo" class="note"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button class="darkbtn" id="impCancel">ยกเลิก</button>
+      <button class="gold" id="impConfirm">ยืนยันนำเข้า</button>
+    </div>
+  </div>
 </div>
 <script type="module" src="js/admin.js"></script>
 </body></html>

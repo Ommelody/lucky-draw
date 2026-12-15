@@ -48,7 +48,10 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email 
   $('bdDim').oninput = () => { $('bdDimV').textContent = Math.round($('bdDim').value * 100) + '%'; };
   $('saveBd').onclick = saveBackdrop;
   $('removeBd').onclick = removeBackdrop;
-  $('importBtn').onclick = importCsv;
+  $('csvFile').onchange = previewCsv;
+  $('impFilter').onchange = renderImp; $('impSearch').oninput = renderImp;
+  $('impCancel').onclick = () => { imp = null; $('impModal').classList.add('hidden'); };
+  $('impConfirm').onclick = confirmImport;
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
   $('addPrize').onclick = addPrize;
@@ -126,58 +129,110 @@ const HEAD = {
   note: ['note', 'remark', 'หมายเหตุ'],
   group: ['group', 'กลุ่ม', 'ประเภท']
 };
-async function importCsv() {
-  const f = $('csvFile').files[0]; if (!f) return toast('เลือกไฟล์ CSV ก่อน');
-  const rows = parseCsv(await f.text());
+/* อัปโหลดรายชื่อ: เลือกไฟล์ -> หน้าต่างตรวจสอบ -> ยืนยันนำเข้า */
+let imp = null;   // { all, ix, fileName, newGroupNames }
+async function previewCsv() {
+  const f = $('csvFile').files[0]; if (!f) return;
+  let rows;
+  try { rows = parseCsv(await f.text()); } catch (e) { return toast('อ่านไฟล์ไม่ได้'); }
+  $('csvFile').value = '';                       // เลือกไฟล์เดิมซ้ำได้
   if (rows.length < 2) return toast('ไฟล์ไม่มีข้อมูล');
   const hdr = rows.shift().map(h => h.trim().toLowerCase());
   const col = (k) => hdr.findIndex(h => HEAD[k].includes(h));
   const ix = { code: col('code'), name: col('name'), dept: col('dept'), phone: col('phone'), note: col('note'), group: col('group') };
   if (ix.code < 0 || ix.name < 0) return toast('ไม่พบคอลัมน์ employee_code หรือ full_name (ใช้เทมเพลต)');
-  const seen = new Set(), bad = [], items = [];
+  const seen = new Set(), all = [];
+  const byCode = Object.fromEntries(people.map(p => [p.code, p]));
+  const gByName = Object.fromEntries((settings.groups || []).map(g => [g.name.trim().toLowerCase(), g]));
+  const gName = Object.fromEntries((settings.groups || []).map(g => [g.id, g.name]));
+  const newGroupNames = new Set();
   rows.forEach((r, i) => {
     const get = (k) => ix[k] >= 0 ? String(r[ix[k]] || '').trim() : '';
-    const code = normCode(get('code')), name = get('name');
-    if (!code && !name) return;
-    if (!validCode(code) || !name || seen.has(code)) { bad.push(i + 2); return; }
-    seen.add(code);
-    items.push({ code, name, department: get('dept'), phone: get('phone'), note: get('note'), groupName: get('group') });
+    const it = { line: i + 2, code: normCode(get('code')), name: get('name'), department: get('dept'), phone: get('phone'), note: get('note'), groupName: get('group') };
+    if (!it.code && !it.name && !it.department) return;          // แถวว่าง
+    if (!it.code) it.reason = 'ไม่มีรหัส';
+    else if (!validCode(it.code)) it.reason = 'รหัสมีช่องว่างหรือ /';
+    else if (!it.name) it.reason = 'ไม่มีชื่อ';
+    else if (seen.has(it.code)) it.reason = 'รหัสซ้ำในไฟล์';
+    if (it.reason) { it.status = 'skip'; all.push(it); return; }
+    seen.add(it.code);
+    if (it.groupName && !gByName[it.groupName.toLowerCase()]) newGroupNames.add(it.groupName);
+    const old = byCode[it.code];
+    if (!old) { it.status = 'new'; all.push(it); return; }
+    const oldPhone = (privates[it.code] || {}).phone || '';
+    const oldGroup = gName[old.group] || '';
+    it.changed = {
+      name: it.name !== (old.name || ''), department: it.department !== (old.department || ''),
+      phone: it.phone !== oldPhone, note: it.note !== (old.note || ''),
+      group: ix.group >= 0 && it.groupName.toLowerCase() !== oldGroup.toLowerCase()
+    };
+    it.status = Object.values(it.changed).some(Boolean) ? 'update' : 'same';
+    all.push(it);
   });
-  if (!items.length) return toast('ไม่มีแถวที่ถูกต้อง');
-  const existing = new Set(people.map(p => p.code));
-  const btn = $('importBtn'); btn.disabled = true;
+  if (!all.length) return toast('ไฟล์ไม่มีข้อมูล');
+  imp = { all, ix, fileName: f.name, newGroupNames: [...newGroupNames] };
+  const n = (s) => all.filter(x => x.status === s).length;
+  $('impFile').textContent = f.name + ' • ' + all.length + ' แถว';
+  $('impStats').innerHTML = `<div class="stat">เพิ่มใหม่<b>${n('new')}</b></div><div class="stat">อัปเดต<b>${n('update')}</b></div>
+    <div class="stat">ข้อมูลเดิม<b>${n('same')}</b></div><div class="stat">ข้าม (ไม่ถูกต้อง)<b style="color:${n('skip') ? 'var(--red)' : 'inherit'}">${n('skip')}</b></div>`;
+  $('impGroups').innerHTML = imp.newGroupNames.length ? 'จะสร้างกลุ่มใหม่: ' + imp.newGroupNames.map(g => `<span class="gtag">${esc(g)}</span>`).join('') : '';
+  const ok = n('new') + n('update');
+  $('impConfirm').disabled = !ok;
+  $('impConfirm').textContent = ok ? `ยืนยันนำเข้า ${ok} รายการ` : 'ไม่มีรายการที่ต้องนำเข้า';
+  $('impFilter').value = n('skip') ? 'skip' : ''; $('impSearch').value = '';
+  renderImp();
+  $('impModal').classList.remove('hidden');
+}
+function renderImp() {
+  if (!imp) return;
+  const f = $('impFilter').value, q = $('impSearch').value.trim().toLowerCase();
+  const list = imp.all.filter(x => (!f || x.status === f) && (!q || [x.code, x.name, x.department, x.phone, x.note, x.groupName].join(' ').toLowerCase().includes(q)));
+  const shown = list.slice(0, 500);
+  const ST = { new: '<span class="status ok">ใหม่</span>', update: '<span class="status warn">อัปเดต</span>', same: '<span class="status">เดิม</span>' };
+  const cell = (it, k, v) => `<td${it.changed && it.changed[k] ? ' style="background:color-mix(in srgb,var(--gold) 22%,transparent)"' : ''}>${esc(v)}</td>`;
+  $('impRows').innerHTML = shown.map(it => `<tr>
+    <td class="note">${it.line}</td>
+    <td>${it.status === 'skip' ? `<span class="status bad">ข้าม</span><br><span class="note bad">${esc(it.reason)}</span>` : ST[it.status]}</td>
+    <td>${esc(it.code)}</td>${cell(it, 'name', it.name)}${cell(it, 'department', it.department)}${cell(it, 'phone', it.phone)}${cell(it, 'note', it.note)}${cell(it, 'group', it.groupName)}</tr>`).join('')
+    || '<tr><td colspan="8" class="muted">ไม่มีรายการ</td></tr>';
+  $('impInfo').textContent = `แสดง ${shown.length} จาก ${list.length} รายการ` + (list.length > 500 ? ' (ค้นหาเพื่อกรอง)' : '');
+}
+async function confirmImport() {
+  if (!imp) return;
+  const items = imp.all.filter(x => x.status === 'new' || x.status === 'update');
+  if (!items.length) return;
+  const ix = imp.ix, btn = $('impConfirm'); btn.disabled = true; btn.textContent = 'กำลังนำเข้า...';
   // ชื่อกลุ่มใน CSV -> id (สร้างกลุ่มใหม่ให้อัตโนมัติ)
   const groups = [...(settings.groups || [])];
   const byName = Object.fromEntries(groups.map(g => [g.name.trim().toLowerCase(), g.id]));
   let newGroups = 0;
   items.forEach(it => {
     const n = (it.groupName || '').trim();
-    if (!n) { it.group = null; return; }
+    if (!n) { it.group = ''; return; }
     let id = byName[n.toLowerCase()];
     if (!id) { id = 'g' + uid().slice(0, 10); groups.push({ id, name: n }); byName[n.toLowerCase()] = id; newGroups++; }
     it.group = id;
   });
-  if (newGroups) {
-    try { await setDoc(doc(db, 'settings', 'event'), { groups }, { merge: true }); }
-    catch (e) { btn.disabled = false; return showErr(e); }
-  }
-  let added = 0, updated = 0;
   try {
+    if (newGroups) await setDoc(doc(db, 'settings', 'event'), { groups }, { merge: true });
+    let added = 0, updated = 0;
     for (let i = 0; i < items.length; i += 200) {
       const b = writeBatch(db);
       items.slice(i, i + 200).forEach(it => {
         const pub = { name: it.name, department: it.department, phoneMasked: maskPhone(it.phone), note: it.note, updatedAt: serverTimestamp() };
-        if (it.group !== null || ix.group >= 0) pub.group = it.group || '';   // มีคอลัมน์กลุ่ม = ตั้งตามไฟล์
-        if (existing.has(it.code)) { b.update(doc(db, 'people', it.code), pub); updated++; }
+        if (ix.group >= 0) pub.group = it.group;          // มีคอลัมน์กลุ่ม = ตั้งตามไฟล์
+        if (it.status === 'update') { b.update(doc(db, 'people', it.code), pub); updated++; }
         else { b.set(doc(db, 'people', it.code), { group: '', ...pub, checkedIn: false, checkedInAt: null, win: null, createdAt: serverTimestamp() }); added++; }
         b.set(doc(db, 'people_private', it.code), { phone: it.phone });
       });
       await b.commit();
-      $('importMsg').textContent = `กำลังบันทึก ${Math.min(i + 200, items.length)}/${items.length}...`;
+      btn.textContent = `กำลังนำเข้า ${Math.min(i + 200, items.length)}/${items.length}...`;
     }
-    $('importMsg').textContent = `เพิ่มใหม่ ${added} • อัปเดต ${updated}` + (newGroups ? ` • สร้างกลุ่มใหม่ ${newGroups}` : '') + (bad.length ? ` • ข้าม ${bad.length} แถว (บรรทัด ${bad.slice(0, 15).join(', ')}${bad.length > 15 ? '...' : ''}: รหัสว่าง/ซ้ำ/มีช่องว่างหรือ /, หรือไม่มีชื่อ)` : '');
-    toast('อัปโหลดรายชื่อสำเร็จ'); $('csvFile').value = '';
-  } catch (e) { showErr(e); } finally { btn.disabled = false; }
+    const skipped = imp.all.filter(x => x.status === 'skip').length;
+    $('importMsg').textContent = `นำเข้าจาก ${imp.fileName}: เพิ่มใหม่ ${added} • อัปเดต ${updated}` + (newGroups ? ` • สร้างกลุ่มใหม่ ${newGroups}` : '') + (skipped ? ` • ข้าม ${skipped} แถว` : '');
+    toast('นำเข้ารายชื่อสำเร็จ');
+    imp = null; $('impModal').classList.add('hidden');
+  } catch (e) { showErr(e); btn.disabled = false; btn.textContent = `ยืนยันนำเข้า ${items.length} รายการ`; }
 }
 
 function filteredPeople() {
