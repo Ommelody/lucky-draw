@@ -1,7 +1,9 @@
 /* ธีมสีและภาพพื้นหลัง: ค่าจาก settings/event.theme และ settings/event.backdrop
  * เก็บสำเนาไว้ในเบราว์เซอร์ เพื่อให้เปิดหน้าแล้วได้สีที่ถูกต้องทันที (ไม่กะพริบเป็นสีเดิม) */
 export const PRESETS = {
-  golden:  { name: 'Golden Night (ค่าเริ่มต้น)', colors: { accent: '#d9b45b', accentLight: '#f3dc9a', bg: '#090909', panel: '#17130d', text: '#fffaf0' } },
+  golden:  { name: 'Golden Night (ค่าเริ่มต้น)', clearBackdrop: true, colors: { accent: '#d9b45b', accentLight: '#f3dc9a', bg: '#090909', panel: '#17130d', text: '#fffaf0' } },
+  thamc:   { name: 'THAMC Classic Siam (ลายไทยแดงทอง)', colors: { accent: '#e0b544', accentLight: '#ffe08a', bg: '#1a0506', panel: '#2b0b0d', text: '#fff7ea' },
+             backdrop: { file: 'assets/backdrops/thamc.jpg', dim: 0.1 } },
   royal:   { name: 'Royal Blue',  colors: { accent: '#5b8fd9', accentLight: '#b9d3fa', bg: '#070a12', panel: '#0f1726', text: '#f2f6ff' } },
   emerald: { name: 'Emerald',     colors: { accent: '#3fbf8a', accentLight: '#b5f0d6', bg: '#06100c', panel: '#0e1d17', text: '#effff7' } },
   ruby:    { name: 'Ruby Red',    colors: { accent: '#d9475b', accentLight: '#f7b6bf', bg: '#100607', panel: '#1f0d10', text: '#fff2f3' } },
@@ -30,13 +32,17 @@ function showBackdrop(data, dim) {
 }
 function hideBackdrop() { document.body.classList.remove('has-backdrop'); }
 
-const wants = (bd, page) => !!(bd && bd.on && bd.ver && (bd.scope !== 'display' || page === 'display'));
+const wants = (bd, page) => !!(bd && bd.on && (bd.ver || bd.preset) && (bd.scope !== 'display' || page === 'display'));
+/** ภาพพื้นหลังที่มากับธีมสำเร็จรูป (ไฟล์ในเว็บไซต์) */
+const presetFile = (bd) => (bd && bd.preset && PRESETS[bd.preset] && PRESETS[bd.preset].backdrop) ? PRESETS[bd.preset].backdrop.file : '';
 
 /** ใช้ค่าที่จำไว้ทันทีตอนเปิดหน้า */
 export function initTheme(page) {
   const c = load('ld_theme');
   if (!c) return;
   setColors(c.theme);
+  const pf = presetFile(c.backdrop);
+  if (pf && wants(c.backdrop, page)) { showBackdrop(pf, c.backdrop.dim); shownVer = 'preset:' + c.backdrop.preset; return; }
   const img = load('ld_backdrop');
   if (wants(c.backdrop, page) && img && img.ver === c.backdrop.ver && isImg(img.data)) { showBackdrop(img.data, c.backdrop.dim); shownVer = img.ver; }
 }
@@ -47,6 +53,8 @@ export async function applyTheme(settings, page, fetchBackdrop) {
   setColors(theme);
   store('ld_theme', { theme, backdrop: bd });
   if (!wants(bd, page)) { hideBackdrop(); return; }
+  const pf = presetFile(bd);
+  if (pf) { showBackdrop(pf, bd.dim); shownVer = 'preset:' + bd.preset; return; }
   if (shownVer === bd.ver) { showBackdrop(document.body.style.getPropertyValue('--backdrop').slice(5, -2), bd.dim); return; }
   let data = '';
   const c = load('ld_backdrop');

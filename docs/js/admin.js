@@ -42,9 +42,9 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email 
   $('pGroup').onchange = renderPeople;
   document.querySelectorAll('[data-screen]').forEach(b => b.onclick = () => setScreen(b.dataset.screen));
   $('saveTheme').onclick = saveTheme;
-  $('resetTheme').onclick = () => { fillColors(DEFAULT_THEME); saveTheme(); };
-  $('presets').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="preset" data-preset="${k}">${['accent', 'accentLight', 'bg', 'panel', 'text'].map(c => `<span class="swatch" style="background:${p.colors[c]}"></span>`).join(' ')}<div style="margin-top:6px">${esc(p.name)}</div></button>`).join('');
-  $('presets').querySelectorAll('[data-preset]').forEach(b => b.onclick = () => fillColors(PRESETS[b.dataset.preset].colors));
+  $('resetTheme').onclick = () => applyPreset('golden');
+  $('presets').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="preset" data-preset="${k}">${p.backdrop ? `<img src="${esc(p.backdrop.file)}" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;margin-bottom:6px;display:block">` : ''}${['accent', 'accentLight', 'bg', 'panel', 'text'].map(c => `<span class="swatch" style="background:${p.colors[c]}"></span>`).join(' ')}<div style="margin-top:6px">${esc(p.name)}</div>${p.backdrop ? '<div class="note">มีภาพพื้นหลังในตัว</div>' : ''}</button>`).join('');
+  $('presets').querySelectorAll('[data-preset]').forEach(b => b.onclick = () => applyPreset(b.dataset.preset));
   $('bdDim').oninput = () => { $('bdDimV').textContent = Math.round($('bdDim').value * 100) + '%'; };
   $('saveBd').onclick = saveBackdrop;
   $('removeBd').onclick = removeBackdrop;
@@ -491,6 +491,21 @@ async function setScreen(phase) {
 }
 
 /* ---------------- ธีม ---------------- */
+/** กดธีมสำเร็จรูป = ใช้ทันที (สี + ภาพพื้นหลังของธีมนั้น)
+ *  ธีมเริ่มต้น: ปิดภาพพื้นหลัง • ธีมสีอื่น: เลิกใช้ภาพของธีมสำเร็จรูป แล้วกลับไปใช้ภาพที่อัปโหลดเอง (ถ้ามี) */
+async function applyPreset(key) {
+  const p = PRESETS[key]; if (!p) return;
+  const cur = settings.backdrop || {};
+  let backdrop = { ...cur };
+  if (p.backdrop) backdrop = { on: true, preset: key, dim: p.backdrop.dim, scope: 'all', ver: cur.ver || 0 };
+  else if (p.clearBackdrop) backdrop = { ...cur, on: false, preset: null };
+  else if (cur.preset) backdrop = { ...cur, preset: null, on: !!cur.ver };
+  try {
+    await setDoc(doc(db, 'settings', 'event'), { theme: { ...p.colors }, themePreset: key, backdrop }, { merge: true });
+    fillColors(p.colors);
+    toast('ใช้ธีม ' + p.name + ' แล้ว');
+  } catch (e) { showErr(e); }
+}
 const CKEYS = { accent: 'cAccent', accentLight: 'cAccentLight', bg: 'cBg', panel: 'cPanel', text: 'cText' };
 function fillColors(c) { for (const k in CKEYS) $(CKEYS[k]).value = (c && c[k]) || DEFAULT_THEME[k]; }
 let themeFilled = false;
@@ -500,7 +515,9 @@ function fillTheme() {
   if (document.activeElement && document.activeElement.closest('#tTheme')) return;
   $('bdOn').checked = !!bd.on; $('bdScope').value = bd.scope === 'display' ? 'display' : 'all';
   $('bdDim').value = bd.dim ?? 0.55; $('bdDimV').textContent = Math.round(($('bdDim').value) * 100) + '%';
-  $('bdMsg').textContent = bd.ver ? 'มีภาพพื้นหลังแล้ว' + (bd.on ? ' (แสดงอยู่)' : ' (ซ่อนอยู่)') : 'ยังไม่มีภาพพื้นหลัง';
+  $('bdMsg').textContent = bd.preset ? 'ใช้ภาพพื้นหลังของธีม ' + ((PRESETS[bd.preset] || {}).name || bd.preset) + (bd.on ? ' (แสดงอยู่)' : ' (ซ่อนอยู่)') + ' • อัปโหลดรูปใหม่เพื่อใช้ภาพของคุณเอง'
+    : bd.ver ? 'มีภาพพื้นหลังที่อัปโหลดไว้' + (bd.on ? ' (แสดงอยู่)' : ' (ซ่อนอยู่)') : 'ยังไม่มีภาพพื้นหลัง';
+  $('presets').querySelectorAll('[data-preset]').forEach(b => { b.style.borderColor = b.dataset.preset === (settings.themePreset || 'golden') ? 'var(--gold)' : ''; b.style.borderWidth = b.dataset.preset === (settings.themePreset || 'golden') ? '2px' : ''; });
 }
 async function saveTheme() {
   const theme = {}; for (const k in CKEYS) theme[k] = $(CKEYS[k]).value;
@@ -512,13 +529,13 @@ async function saveBackdrop() {
   try {
     let ver = cur.ver || 0;
     if (f) { const data = await resizeImage(f, 1920); await setDoc(doc(db, 'assets', 'backdrop'), { data }); ver = Date.now(); }
-    if (!ver) return toast('กรุณาเลือกรูปภาพ');
-    await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: f ? true : $('bdOn').checked, ver, dim: Number($('bdDim').value), scope: $('bdScope').value } }, { merge: true });
+    if (!ver && !cur.preset) return toast('กรุณาเลือกรูปภาพ');
+    await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: f ? true : $('bdOn').checked, ver, dim: Number($('bdDim').value), scope: $('bdScope').value, preset: f ? null : (cur.preset || null) } }, { merge: true });
     $('bdFile').value = ''; toast('บันทึกภาพพื้นหลังแล้ว');
   } catch (e) { showErr(e); } finally { btn.disabled = false; }
 }
 async function removeBackdrop() {
   if (!confirm('ลบภาพพื้นหลัง?')) return;
-  try { await deleteDoc(doc(db, 'assets', 'backdrop')); await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: false, ver: 0, dim: 0.55, scope: 'all' } }, { merge: true }); toast('ลบภาพพื้นหลังแล้ว'); }
+  try { await deleteDoc(doc(db, 'assets', 'backdrop')); await setDoc(doc(db, 'settings', 'event'), { backdrop: { on: false, ver: 0, dim: 0.55, scope: 'all', preset: null } }, { merge: true }); toast('ลบภาพพื้นหลังแล้ว'); }
   catch (e) { showErr(e); }
 }
