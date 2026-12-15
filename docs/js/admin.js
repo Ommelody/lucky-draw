@@ -1,7 +1,7 @@
 import { P, ORG, MAIN, withOrg, validOrgId, switchOrg } from './org.js';
 import { db, firebaseConfig } from './fb.js';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch
+  collection, deleteDoc, doc, getCountFromServer, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
@@ -27,16 +27,19 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
     $('tabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tab === id));
     TABS.forEach(t => $(t).classList.toggle('hidden', t !== id));
     $(id).querySelectorAll('iframe[data-src]').forEach(f => { if (!f.getAttribute('src')) f.src = withOrg(f.dataset.src); });
+    // โหลดข้อมูลชุดใหญ่เฉพาะแท็บที่ต้องใช้ (ประหยัดโควตาการอ่าน)
+    if (id === 'tPeople' || id === 'tTools') ensurePeople();
+    if (id === 'tWinners') { ensureWinners(); ensurePeople(); }
+    if (id === 'tScreen') ensureWinners();
+    if (id === 'tUsers') ensureRoles();
   };
   $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => openTab(b.dataset.tab));
-  openTab('tDraw');
+  openTab('tSettings');
   onSnapshot(doc(db, P('stage'), 'current'), s => { const d = s.data() || {}; $('screenNow').textContent = 'ตอนนี้แสดง: ' + screenName(d); }, () => {});
-  onSnapshot(doc(db, P('settings'), 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; fillSettings(); renderGroups(); renderPeople(); renderPrizes(); fillTheme(); }, showErr);
-  onSnapshot(collection(db, P('people')), s => { people = s.docs.map(d => ({ code: d.id, ...d.data() })); renderStats(); renderPeople(); renderGroups(); }, showErr);
-  onSnapshot(collection(db, P('people_private')), s => { privates = {}; s.docs.forEach(d => privates[d.id] = d.data()); renderPeople(); }, showErr);
+  onSnapshot(doc(db, P('settings'), 'event'), s => { const prevReq = settings.requireCheckin; settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; if (prevReq !== settings.requireCheckin) refreshCounts(); fillSettings(); renderGroups(); renderPeople(); renderPrizes(); fillTheme(); }, showErr);
   onSnapshot(query(collection(db, P('prizes')), orderBy('order')), s => { prizes = s.docs.map(d => ({ id: d.id, ...d.data() })); renderStats(); renderPrizes(); renderScreenPrizes(); }, showErr);
-  onSnapshot(query(collection(db, P('winners')), orderBy('drawnAt', 'desc')), s => { winners = s.docs.map(d => ({ id: d.id, ...d.data() })); renderWinners(); }, showErr);
-  onSnapshot(collection(db, P('roles')), s => { roles = s.docs.map(d => ({ email: d.id, ...d.data() })); renderUsers(); }, showErr);
+  refreshCounts();
+  setInterval(() => { if (!peopleLoaded && document.visibilityState === 'visible') refreshCounts(); }, 60000);
 
   watchSelfClaims();
   $('saveSettings').onclick = saveSettings;
@@ -69,8 +72,55 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   renderLinks();
 });
 
+/* ---------------- โหลดข้อมูลชุดใหญ่เมื่อจำเป็น ----------------
+ * รายชื่อ/เบอร์โทร/ผลรางวัล/ผู้ใช้ จะเริ่มฟังเมื่อเปิดแท็บที่ใช้ หรือเมื่อคำสั่งต้องใช้ (เช่น นำเข้า ล้างข้อมูล)
+ * เปิดแล้วฟังต่อเนื่อง: ครั้งต่อไปคิดเฉพาะเอกสารที่เปลี่ยน */
+let peopleLoaded = false, peopleReady = null, winnersReady = null, rolesReady = null;
+function listenOnce(ref, onData) {
+  return new Promise((res) => {
+    let first = true;
+    onSnapshot(ref, (s) => { onData(s); if (first) { first = false; res(); } }, (e) => { showErr(e); if (first) { first = false; res(); } });
+  });
+}
+function ensurePeople() {
+  if (!peopleReady) peopleReady = Promise.all([
+    listenOnce(collection(db, P('people')), s => { people = s.docs.map(d => ({ code: d.id, ...d.data() })); peopleLoaded = true; renderStats(); renderPeople(); renderGroups(); }),
+    listenOnce(collection(db, P('people_private')), s => { privates = {}; s.docs.forEach(d => privates[d.id] = d.data()); renderPeople(); })
+  ]);
+  return peopleReady;
+}
+function ensureWinners() {
+  if (!winnersReady) winnersReady = listenOnce(query(collection(db, P('winners')), orderBy('drawnAt', 'desc')), s => { winners = s.docs.map(d => ({ id: d.id, ...d.data() })); renderWinners(); });
+  return winnersReady;
+}
+function ensureRoles() {
+  if (!rolesReady) rolesReady = listenOnce(collection(db, P('roles')), s => { roles = s.docs.map(d => ({ email: d.id, ...d.data() })); renderUsers(); });
+  return rolesReady;
+}
+
+/* ตัวเลขสรุปก่อนโหลดรายชื่อ: ใช้การนับฝั่งเซิร์ฟเวอร์ (1 การอ่านต่อ 1,000 รายการ) */
+let counts = null;
+async function refreshCounts() {
+  if (peopleLoaded) return;
+  const c = (...w) => getCountFromServer(query(collection(db, P('people')), ...w)).then(r => r.data().count).catch(() => null);
+  const [total, checked, won, pend, eligible] = await Promise.all([
+    c(), c(where('checkedIn', '==', true)), c(where('win.status', '==', 'claimed')), c(where('win.status', '==', 'pending')),
+    settings.requireCheckin ? c(where('win', '==', null), where('checkedIn', '==', true)) : c(where('win', '==', null))
+  ]);
+  counts = { total, checked, won, pend, eligible };
+  renderStats();
+}
+
 /* ---------------- สถิติ ---------------- */
 function renderStats() {
+  if (!peopleLoaded) {
+    const k = counts || {}, v = (x) => x == null ? '…' : x;
+    const totalPrize = prizes.reduce((s, p) => s + (Number(p.quantity) || 0), 0);
+    $('stats').innerHTML = `<div class="stat">รายชื่อทั้งหมด<b>${v(k.total)}</b></div><div class="stat">เช็คอินแล้ว<b>${v(k.checked)}</b></div>
+      <div class="stat">ยังมีสิทธิ์ลุ้น<b>${v(k.eligible)}</b></div><div class="stat">รับรางวัลแล้ว<b>${v(k.won)}</b>${k.pend ? `<span class="note">รอยืนยัน ${k.pend}</span>` : ''}</div>
+      <div class="stat">รางวัลทั้งหมด<b>${totalPrize}</b></div>`;
+    return;
+  }
   const checked = people.filter(p => p.checkedIn).length;
   const won = people.filter(p => p.win && p.win.status === 'claimed').length;
   const pend = people.filter(p => p.win && p.win.status === 'pending').length;
@@ -138,6 +188,7 @@ const HEAD = {
 let imp = null;   // { all, ix, fileName, newGroupNames }
 async function previewCsv() {
   const f = $('csvFile').files[0]; if (!f) return;
+  await ensurePeople();                          // ต้องรู้รายชื่อเดิมเพื่อเทียบ
   let rows;
   try { rows = parseCsv(await f.text()); } catch (e) { return toast('อ่านไฟล์ไม่ได้'); }
   $('csvFile').value = '';                       // เลือกไฟล์เดิมซ้ำได้
@@ -280,7 +331,8 @@ async function deletePerson(code) {
   try { const b = writeBatch(db); b.delete(doc(db, P('people'), code)); b.delete(doc(db, P('people_private'), code)); await b.commit(); toast('ลบแล้ว'); }
   catch (e) { showErr(e); }
 }
-function exportPeople() {
+async function exportPeople() {
+  await ensurePeople();
   const gmap = Object.fromEntries((settings.groups || []).map(g => [g.id, g.name]));
   const rows = [['employee_code', 'full_name', 'department', 'phone', 'note', 'group', 'checked_in', 'checked_in_at', 'prize', 'prize_status']];
   filteredPeople().forEach(p => rows.push([p.code, p.name, p.department, (privates[p.code] || {}).phone || '', p.note, gmap[p.group] || '', p.checkedIn ? 'yes' : 'no', fmtTime(p.checkedInAt), p.win ? p.win.prizeName : '', p.win ? (STATUS_TH[p.win.status] || p.win.status) : '']));
@@ -400,7 +452,8 @@ async function restoreWinner(id) {
     toast('คืนสิทธิ์แล้ว');
   } catch (e) { showErr(e); }
 }
-function exportWinners() {
+async function exportWinners() {
+  await Promise.all([ensureWinners(), ensurePeople()]);
   const rows = [['drawn_at', 'prize', 'employee_code', 'full_name', 'department', 'phone', 'status', 'decided_at', 'decided_by']];
   winners.filter(w => !$('wFilter').value || w.status === $('wFilter').value)
     .forEach(w => rows.push([fmtTime(w.drawnAt), w.prizeName, w.code, w.name, w.department, (privates[w.code] || {}).phone || '', STATUS_TH[w.status] || w.status, fmtTime(w.decidedAt), w.decidedBy || '']));
@@ -449,6 +502,7 @@ async function commitChunks(ops) {
   }
 }
 async function resetDraws() {
+  await ensurePeople();
   if (!confirmWord('RESET', 'ล้างผลการจับรางวัลทั้งหมด (ทุกคนกลับมามีสิทธิ์ลุ้น และจำนวนรางวัลกลับเป็นเต็ม)')) return;
   try {
     const ws = await getDocs(collection(db, P('winners')));
@@ -462,6 +516,7 @@ async function resetDraws() {
   } catch (e) { showErr(e); }
 }
 async function resetCheckins() {
+  await ensurePeople();
   if (!confirmWord('RESET', 'ล้างสถานะเช็คอินของทุกคน')) return;
   try {
     await commitChunks(people.filter(p => p.checkedIn).map(p => b => b.update(doc(db, P('people'), p.code), { checkedIn: false, checkedInAt: null })));
@@ -469,6 +524,7 @@ async function resetCheckins() {
   } catch (e) { showErr(e); }
 }
 async function deleteAllPeople() {
+  await ensurePeople();
   if (people.some(p => p.win && p.win.status !== 'cancelled')) return toast('ยังมีผลรางวัลอยู่ กรุณาล้างผลการจับรางวัลก่อน');
   if (!confirmWord('DELETE', `ลบรายชื่อทั้งหมด ${people.length} คน`)) return;
   try {
@@ -513,6 +569,7 @@ async function renameGroup(id) {
   try { await saveGroups(settings.groups.map(x => x.id === id ? { ...x, name } : x)); toast('แก้ชื่อกลุ่มแล้ว'); } catch (e) { showErr(e); }
 }
 async function deleteGroup(id) {
+  await ensurePeople();
   const g = (settings.groups || []).find(x => x.id === id); if (!g) return;
   const members = people.filter(p => p.group === id);
   if (!confirm(`ลบกลุ่ม "${g.name}"? สมาชิก ${members.length} คนจะกลายเป็น "ไม่ระบุกลุ่ม" และรางวัลที่จำกัดกลุ่มนี้จะไม่นับกลุ่มนี้อีก`)) return;
@@ -539,6 +596,7 @@ function renderScreenPrizes() {
   });
 }
 async function setScreen(phase) {
+  if (phase === 'summary') await ensureWinners();
   const data = { phase, updatedAt: serverTimestamp(), by: me };
   if (phase === 'summary') {
     const inc = $('sumPending').checked ? ['claimed', 'pending'] : ['claimed'];

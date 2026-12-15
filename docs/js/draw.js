@@ -1,7 +1,7 @@
 import { P } from './org.js';
 import { db } from './fb.js';
 import {
-  collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
+  collection, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { gate } from './gate.js';
 import { liveTheme } from './live-theme.js';
@@ -16,7 +16,7 @@ const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claim
 liveTheme('draw');
 gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีกร)', ({ email }) => {
   me = email;
-  onSnapshot(doc(db, P('settings'), 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; renderPrizes(); renderSel(); }, showErr);
+  onSnapshot(doc(db, P('settings'), 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; renderPrizes(); renderSel(); if (poolUnsub) watchPool(); }, showErr);
   onSnapshot(query(collection(db, P('prizes')), orderBy('order')), snap => {
     prizes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPrizes(); renderSel();
@@ -43,6 +43,7 @@ function renderPrizes() {
 }
 
 async function selectPrize(id) {
+  watchPool();                                   // เริ่มฟังรายชื่อผู้มีสิทธิ์ (ครั้งแรกเท่านั้น)
   if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
   const p = prizes.find(x => x.id === id); if (!p) return;
   const changed = sel !== id;
@@ -119,11 +120,8 @@ async function draw() {
   const roundId = uid();
   let spinning = false;
   try {
-    const conds = [where('win', '==', null)];
-    if (settings.requireCheckin) conds.push(where('checkedIn', '==', true));
-    const snap = await getDocs(query(collection(db, P('people')), ...conds));
     const allowed = (p.groups || []).length ? new Set(p.groups) : null;   // กลุ่มที่มีสิทธิ์ลุ้นรางวัลนี้
-    const pool = shuffle(snap.docs.map(d => ({ code: d.id, ...d.data() })).filter(x => !allowed || allowed.has(x.group || '')));
+    const pool = shuffle((await currentPool()).filter(x => !allowed || allowed.has(x.group || '')));
     if (!pool.length) throw new Error('ไม่มีผู้มีสิทธิ์ลุ้นรางวัลนี้' + (allowed ? ` ในกลุ่ม ${groupLabel(p, settings)}` : '') + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
     const sample = pool.slice(0, 80).map(x => String(x.name || ''));
     const count = Math.min(n, pool.length);
@@ -188,4 +186,30 @@ async function claimAll() {
   $('claimAll').disabled = true;
   for (const w of pend) await decideBtn(w.id, 'claimed');
   $('claimAll').disabled = false;
+}
+
+/* รายชื่อผู้มีสิทธิ์ (ยังไม่ได้รางวัล [+ เช็คอินแล้ว]) แบบฟังต่อเนื่อง
+ * อ่านเต็มครั้งแรกครั้งเดียว ต่อจากนั้นคิดเฉพาะคนที่เปลี่ยน (เช็คอินเพิ่ม/ได้รางวัล) แทนการอ่านทั้งหมดทุกครั้งที่สุ่ม
+ * ทุกคนที่ถูกเลือกยังถูกตรวจซ้ำกับเซิร์ฟเวอร์ใน transaction เสมอ */
+let poolUnsub = null, poolKey = '', poolDocs = null, poolFromServer = false;
+function poolQuery() {
+  const conds = [where('win', '==', null)];
+  if (settings.requireCheckin) conds.push(where('checkedIn', '==', true));
+  return query(collection(db, P('people')), ...conds);
+}
+function watchPool() {
+  const key = settings.requireCheckin ? 'checkedin' : 'all';
+  if (poolUnsub && key === poolKey) return;
+  if (poolUnsub) poolUnsub();
+  poolKey = key; poolDocs = null; poolFromServer = false;
+  poolUnsub = onSnapshot(poolQuery(), (s) => {
+    poolDocs = s.docs.map(d => ({ code: d.id, ...d.data() }));
+    poolFromServer = !s.metadata.fromCache;
+  }, () => { poolUnsub = null; poolDocs = null; });
+}
+async function currentPool() {
+  watchPool();
+  if (poolDocs && poolFromServer) return poolDocs;          // ข้อมูลล่าสุดจากเซิร์ฟเวอร์ ไม่ต้องอ่านซ้ำ
+  const snap = await getDocsFromServer(poolQuery());         // ยังไม่พร้อม/เป็นข้อมูลจากแคช: อ่านจากเซิร์ฟเวอร์ครั้งนี้
+  return snap.docs.map(d => ({ code: d.id, ...d.data() }));
 }
