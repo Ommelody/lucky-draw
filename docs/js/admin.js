@@ -50,7 +50,10 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email 
   $('removeBd').onclick = removeBackdrop;
   $('csvFile').onchange = previewCsv;
   $('impFilter').onchange = renderImp; $('impSearch').oninput = renderImp;
-  $('impCancel').onclick = () => { imp = null; $('impModal').classList.add('hidden'); };
+  const closeImp = () => { imp = null; $('impModal').classList.add('hidden'); document.body.classList.remove('modal-open'); };
+  $('impCancel').onclick = closeImp;
+  $('impModal').addEventListener('mousedown', (e) => { if (e.target === $('impModal')) closeImp(); });   // คลิกนอกกรอบ = ปิด
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('impModal').classList.contains('hidden')) closeImp(); });
   $('impConfirm').onclick = confirmImport;
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
@@ -181,7 +184,7 @@ async function previewCsv() {
   $('impConfirm').textContent = ok ? `ยืนยันนำเข้า ${ok} รายการ` : 'ไม่มีรายการที่ต้องนำเข้า';
   $('impFilter').value = n('skip') ? 'skip' : ''; $('impSearch').value = '';
   renderImp();
-  $('impModal').classList.remove('hidden');
+  $('impModal').classList.remove('hidden'); document.body.classList.add('modal-open');
 }
 function renderImp() {
   if (!imp) return;
@@ -231,7 +234,7 @@ async function confirmImport() {
     const skipped = imp.all.filter(x => x.status === 'skip').length;
     $('importMsg').textContent = `นำเข้าจาก ${imp.fileName}: เพิ่มใหม่ ${added} • อัปเดต ${updated}` + (newGroups ? ` • สร้างกลุ่มใหม่ ${newGroups}` : '') + (skipped ? ` • ข้าม ${skipped} แถว` : '');
     toast('นำเข้ารายชื่อสำเร็จ');
-    imp = null; $('impModal').classList.add('hidden');
+    imp = null; $('impModal').classList.add('hidden'); document.body.classList.remove('modal-open');
   } catch (e) { showErr(e); btn.disabled = false; btn.textContent = `ยืนยันนำเข้า ${items.length} รายการ`; }
 }
 
