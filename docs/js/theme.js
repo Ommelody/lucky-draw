@@ -4,6 +4,8 @@ export const PRESETS = {
   golden:  { name: 'Golden Night (ค่าเริ่มต้น)', clearBackdrop: true, colors: { accent: '#d9b45b', accentLight: '#f3dc9a', bg: '#090909', panel: '#17130d', text: '#fffaf0' } },
   thamc:   { name: 'THAMC Classic Siam (ลายไทยแดงทอง)', colors: { accent: '#e0b544', accentLight: '#ffe08a', bg: '#1a0506', panel: '#2b0b0d', text: '#fff7ea' },
              backdrop: { file: 'assets/backdrops/thamc.jpg', dim: 0.1 } },
+  tudentzoo: { name: 'TU Dentistry Zoo Party (ม่วงสวนสัตว์)', colors: { accent: '#f5c542', accentLight: '#ffe27a', bg: '#12062a', panel: '#25104e', text: '#fff8ff' },
+             backdrop: { file: 'assets/backdrops/tudent-zoo.jpg', dim: 0.1 } },
   royal:   { name: 'Royal Blue',  colors: { accent: '#5b8fd9', accentLight: '#b9d3fa', bg: '#070a12', panel: '#0f1726', text: '#f2f6ff' } },
   emerald: { name: 'Emerald',     colors: { accent: '#3fbf8a', accentLight: '#b5f0d6', bg: '#06100c', panel: '#0e1d17', text: '#effff7' } },
   ruby:    { name: 'Ruby Red',    colors: { accent: '#d9475b', accentLight: '#f7b6bf', bg: '#100607', panel: '#1f0d10', text: '#fff2f3' } },
