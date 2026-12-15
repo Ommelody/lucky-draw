@@ -14,16 +14,42 @@
   <div id="stats" class="grid" style="margin-top:12px"></div>
 
   <div class="tabs" id="tabs">
-    <button data-tab="tSettings" class="on">ตั้งค่างาน & ลิงก์</button>
+    <button data-tab="tDraw" class="on">ควบคุมการสุ่ม</button>
+    <button data-tab="tScreen">จอ Display</button>
+    <button data-tab="tDesk">จุดรับรางวัล</button>
+    <button data-tab="tSettings">ตั้งค่างาน & ลิงก์</button>
     <button data-tab="tPeople">รายชื่อ / เช็คอิน</button>
     <button data-tab="tPrizes">ของรางวัล</button>
     <button data-tab="tWinners">ผู้ได้รับรางวัล</button>
+    <button data-tab="tTheme">ธีม</button>
     <button data-tab="tUsers">ผู้ใช้งาน</button>
     <button data-tab="tTools">ล้างข้อมูล</button>
   </div>
 
+  <!-- ควบคุมการสุ่ม (หน้ากดสุ่มฝังในหน้า Admin) -->
+  <section id="tDraw"><iframe class="embed" data-src="draw.html?embed=1" title="หน้ากดสุ่ม"></iframe></section>
+
+  <!-- จุดรับรางวัล -->
+  <section id="tDesk" class="hidden"><iframe class="embed" data-src="desk.html?embed=1" title="จุดรับรางวัล"></iframe></section>
+
+  <!-- เลือกจอ Display -->
+  <section id="tScreen" class="panel hidden">
+    <div class="row between"><h2>เลือกสิ่งที่แสดงบนจอ Display</h2><span class="note" id="screenNow"></span></div>
+    <div class="menu">
+      <button class="darkbtn" data-screen="idle">หน้าต้อนรับ</button>
+      <button class="darkbtn" data-screen="checkin">QR เช็คอินเข้างาน</button>
+      <button class="darkbtn" data-screen="summary">สรุปผู้ได้รับรางวัล</button>
+    </div>
+    <label class="check"><input type="checkbox" id="sumPending"> รวมผู้ที่รอยืนยันในหน้าสรุป</label>
+    <h3>แสดงของรางวัล (เตรียมสุ่ม)</h3>
+    <p class="note">กดเพื่อแสดงรูปและชื่อรางวัลบนจอ การสุ่มทำที่แท็บ "ควบคุมการสุ่ม"</p>
+    <div id="screenPrizes" class="menu"></div>
+    <h3>ตัวอย่างจอ (สด)</h3>
+    <iframe class="embed" data-src="display.html" title="ตัวอย่างจอ Display" style="height:62vh;min-height:360px"></iframe>
+  </section>
+
   <!-- ตั้งค่างาน -->
-  <section id="tSettings" class="panel">
+  <section id="tSettings" class="panel hidden">
     <h2>ตั้งค่างาน</h2>
     <div class="row">
       <div class="field"><label for="sName">ชื่องาน</label><input id="sName"></div>
@@ -51,7 +77,7 @@
   <!-- รายชื่อ -->
   <section id="tPeople" class="panel hidden">
     <h2>อัปโหลดรายชื่อ</h2>
-    <p class="note">ไฟล์ CSV (UTF-8) คอลัมน์ <code>employee_code, full_name, department, phone, note</code> • รหัสซ้ำกับที่มีอยู่ = อัปเดตชื่อ/หน่วยงาน/เบอร์/หมายเหตุ (สถานะเช็คอินและรางวัลคงเดิม)<br>
+    <p class="note">ไฟล์ CSV (UTF-8) คอลัมน์ <code>employee_code, full_name, department, phone, note, group</code> (group ไม่บังคับ) • รหัสซ้ำกับที่มีอยู่ = อัปเดตชื่อ/หน่วยงาน/เบอร์/หมายเหตุ (สถานะเช็คอินและรางวัลคงเดิม)<br>
       ใน Excel ให้ตั้งคอลัมน์รหัสและเบอร์โทรเป็น "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
     <div class="row">
       <a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดเทมเพลต CSV</a>
@@ -60,14 +86,20 @@
     </div>
     <p id="importMsg" class="note"></p>
 
+    <h2 style="margin-top:22px">กลุ่มผู้เข้าร่วม</h2>
+    <p class="note">เช่น แพทย์ นักศึกษา พนักงาน • กำหนดกลุ่มให้แต่ละคนได้จากคอลัมน์ <code>group</code> ในไฟล์ CSV (ชื่อกลุ่มใหม่จะถูกสร้างให้อัตโนมัติ) หรือเลือกในตารางด้านล่าง • ของรางวัลแต่ละชิ้นเลือกได้ว่ากลุ่มใดมีสิทธิ์ลุ้น</p>
+    <div class="row"><div class="field" style="max-width:320px"><input id="gName" placeholder="ชื่อกลุ่มใหม่"></div><button class="gold small" id="addGroup">เพิ่มกลุ่ม</button></div>
+    <div id="groupList" style="margin-top:8px"></div>
+
     <h2 style="margin-top:22px">รายชื่อทั้งหมด</h2>
     <div class="row">
       <div class="field"><input id="pSearch" placeholder="ค้นหารหัส / ชื่อ / หน่วยงาน / เบอร์"></div>
+      <select id="pGroup" style="max-width:200px"></select>
       <select id="pFilter" style="max-width:220px"><option value="">ทั้งหมด</option><option value="in">เช็คอินแล้ว</option><option value="out">ยังไม่เช็คอิน</option><option value="won">ได้รางวัล/รอยืนยัน</option></select>
       <button class="darkbtn small" id="exportPeople">ส่งออก CSV</button>
     </div>
     <p id="pInfo" class="note"></p>
-    <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>เบอร์โทร</th><th>หมายเหตุ</th><th>เช็คอิน</th><th>รางวัล</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>กลุ่ม</th><th>เบอร์โทร</th><th>หมายเหตุ</th><th>เช็คอิน</th><th>รางวัล</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div>
   </section>
 
   <!-- ของรางวัล -->
@@ -80,8 +112,9 @@
       <div class="field"><label for="nImg">รูปรางวัล (ไม่บังคับ)</label><input id="nImg" type="file" accept="image/*"></div>
       <button class="gold" id="addPrize" style="margin-top:26px">เพิ่ม</button>
     </div>
+    <label>กลุ่มที่มีสิทธิ์ลุ้น (ไม่เลือก = ทุกกลุ่ม)</label><div id="nGroups" class="chips"></div>
     <p class="note">ระบบย่อรูปให้อัตโนมัติ • ลำดับน้อยแสดงก่อน • จำนวนต้องไม่น้อยกว่าที่มอบ/รอยืนยันไปแล้ว</p>
-    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รูป</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ลำดับ</th><th>สถานะ</th><th>เปลี่ยนรูป</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รูป</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ลำดับ</th><th>สิทธิ์ลุ้น</th><th>สถานะ</th><th>เปลี่ยนรูป</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
   </section>
 
   <!-- ผู้ได้รับรางวัล -->
@@ -90,6 +123,31 @@
     <div class="row"><select id="wFilter" style="max-width:240px"><option value="">ทุกสถานะ</option><option value="claimed">รับสิทธิ์แล้ว</option><option value="pending">รอยืนยัน</option><option value="forfeited">สละสิทธิ์</option><option value="cancelled">ยกเลิกโดย Admin</option></select></div>
     <p class="note">"คืนสิทธิ์" = ยกเลิกผลและให้บุคคลนั้นกลับมามีสิทธิ์ลุ้นอีกครั้ง (คืนจำนวนรางวัลด้วย)</p>
     <div class="tablewrap"><table><thead><tr><th>เวลา</th><th>รางวัล</th><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>สถานะ</th><th></th></tr></thead><tbody id="wRows"></tbody></table></div>
+  </section>
+
+  <!-- ธีม -->
+  <section id="tTheme" class="panel hidden">
+    <h2>ธีมสี</h2>
+    <p class="note">เลือกชุดสีสำเร็จรูป หรือปรับเอง แล้วกดบันทึก ทุกหน้า (รวมจอ Display) จะเปลี่ยนทันที</p>
+    <div class="grid" id="presets"></div>
+    <div class="row" style="margin-top:14px">
+      <div class="field" style="max-width:150px"><label for="cAccent">สีหลัก</label><input type="color" id="cAccent"></div>
+      <div class="field" style="max-width:150px"><label for="cAccentLight">สีเน้น (อ่อน)</label><input type="color" id="cAccentLight"></div>
+      <div class="field" style="max-width:150px"><label for="cBg">พื้นหลัง</label><input type="color" id="cBg"></div>
+      <div class="field" style="max-width:150px"><label for="cPanel">กล่อง/การ์ด</label><input type="color" id="cPanel"></div>
+      <div class="field" style="max-width:150px"><label for="cText">ตัวอักษร</label><input type="color" id="cText"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="gold" id="saveTheme">บันทึกธีม</button><button class="darkbtn" id="resetTheme">กลับเป็นธีมเริ่มต้น</button></div>
+
+    <h2 style="margin-top:26px">ภาพพื้นหลัง (Backdrop)</h2>
+    <div class="row">
+      <div class="field"><label for="bdFile">เลือกรูป (ระบบย่อให้อัตโนมัติ)</label><input type="file" id="bdFile" accept="image/*"></div>
+      <div class="field" style="max-width:240px"><label for="bdScope">ใช้กับ</label><select id="bdScope"><option value="all">ทุกหน้า</option><option value="display">เฉพาะจอ Display</option></select></div>
+      <div class="field" style="max-width:260px"><label for="bdDim">ความมืดทับภาพ <span id="bdDimV"></span></label><input type="range" id="bdDim" min="0" max="0.9" step="0.05" style="padding:0"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="bdOn"> แสดงภาพพื้นหลัง</label>
+    <div class="row"><button class="gold" id="saveBd">บันทึกภาพพื้นหลัง</button><button class="danger" id="removeBd">ลบภาพพื้นหลัง</button></div>
+    <p id="bdMsg" class="note"></p>
   </section>
 
   <!-- ผู้ใช้งาน -->

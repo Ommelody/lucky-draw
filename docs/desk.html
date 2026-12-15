@@ -6,7 +6,7 @@
 </head><body>
 <div id="gate" class="hidden"></div>
 <div id="app" class="wrap hidden" style="max-width:900px">
-  <div class="row between">
+  <div class="row between pagehead">
     <div><div class="brand" style="text-align:left">GOLDEN NIGHT EDITION</div><h1 class="title" style="text-align:left;margin:4px 0">จุดรับรางวัล</h1></div>
     <div class="row"><span id="whoami" class="note"></span><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
   </div>
@@ -29,4 +29,5 @@
   </div>
 </div>
 <script type="module" src="js/desk.js"></script>
+<script>if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");</script>
 </body></html>

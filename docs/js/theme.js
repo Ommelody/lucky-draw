@@ -1,0 +1,59 @@
+/* ธีมสีและภาพพื้นหลัง: ค่าจาก settings/event.theme และ settings/event.backdrop
+ * เก็บสำเนาไว้ในเบราว์เซอร์ เพื่อให้เปิดหน้าแล้วได้สีที่ถูกต้องทันที (ไม่กะพริบเป็นสีเดิม) */
+export const PRESETS = {
+  golden:  { name: 'Golden Night (ค่าเริ่มต้น)', colors: { accent: '#d9b45b', accentLight: '#f3dc9a', bg: '#090909', panel: '#17130d', text: '#fffaf0' } },
+  royal:   { name: 'Royal Blue',  colors: { accent: '#5b8fd9', accentLight: '#b9d3fa', bg: '#070a12', panel: '#0f1726', text: '#f2f6ff' } },
+  emerald: { name: 'Emerald',     colors: { accent: '#3fbf8a', accentLight: '#b5f0d6', bg: '#06100c', panel: '#0e1d17', text: '#effff7' } },
+  ruby:    { name: 'Ruby Red',    colors: { accent: '#d9475b', accentLight: '#f7b6bf', bg: '#100607', panel: '#1f0d10', text: '#fff2f3' } },
+  violet:  { name: 'Violet Night', colors: { accent: '#a77be0', accentLight: '#dcc8fa', bg: '#0a0712', panel: '#171024', text: '#f7f2ff' } },
+  thammasat: { name: 'Red & Gold',  colors: { accent: '#e0b544', accentLight: '#ffe08a', bg: '#1a0506', panel: '#2b0b0d', text: '#fff7ea' } },
+  silver:  { name: 'Silver',      colors: { accent: '#b8c0cc', accentLight: '#eef2f7', bg: '#0b0c0e', panel: '#17191d', text: '#f7f9fc' } }
+};
+export const DEFAULT_THEME = PRESETS.golden.colors;
+const VARS = { accent: '--gold', accentLight: '--gold2', bg: '--bg', panel: '--panel', text: '--white' };
+const isHex = (v) => /^#[0-9a-fA-F]{6}$/.test(String(v || ''));
+const isImg = (s) => /^data:image\/(jpeg|png|webp);base64,/.test(String(s || ''));
+let shownVer = null;
+
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ปิดไว้ */ } }
+function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+
+export function setColors(theme) {
+  const t = { ...DEFAULT_THEME, ...(theme || {}) }, s = document.documentElement.style;
+  for (const k in VARS) s.setProperty(VARS[k], isHex(t[k]) ? t[k] : DEFAULT_THEME[k]);
+}
+
+function showBackdrop(data, dim) {
+  document.body.style.setProperty('--backdrop', `url("${data}")`);
+  document.body.style.setProperty('--dim', String(Math.min(0.9, Math.max(0, Number(dim) || 0))));
+  document.body.classList.add('has-backdrop');
+}
+function hideBackdrop() { document.body.classList.remove('has-backdrop'); }
+
+const wants = (bd, page) => !!(bd && bd.on && bd.ver && (bd.scope !== 'display' || page === 'display'));
+
+/** ใช้ค่าที่จำไว้ทันทีตอนเปิดหน้า */
+export function initTheme(page) {
+  const c = load('ld_theme');
+  if (!c) return;
+  setColors(c.theme);
+  const img = load('ld_backdrop');
+  if (wants(c.backdrop, page) && img && img.ver === c.backdrop.ver && isImg(img.data)) { showBackdrop(img.data, c.backdrop.dim); shownVer = img.ver; }
+}
+
+/** ใช้ค่าจาก settings ล่าสุด  fetchBackdrop = async () => dataURL */
+export async function applyTheme(settings, page, fetchBackdrop) {
+  const theme = settings.theme || {}, bd = settings.backdrop || {};
+  setColors(theme);
+  store('ld_theme', { theme, backdrop: bd });
+  if (!wants(bd, page)) { hideBackdrop(); return; }
+  if (shownVer === bd.ver) { showBackdrop(document.body.style.getPropertyValue('--backdrop').slice(5, -2), bd.dim); return; }
+  let data = '';
+  const c = load('ld_backdrop');
+  if (c && c.ver === bd.ver && isImg(c.data)) data = c.data;
+  else {
+    try { data = await fetchBackdrop(); } catch (e) { data = ''; }
+    if (isImg(data)) store('ld_backdrop', { ver: bd.ver, data });
+  }
+  if (isImg(data)) { showBackdrop(data, bd.dim); shownVer = bd.ver; } else hideBackdrop();
+}

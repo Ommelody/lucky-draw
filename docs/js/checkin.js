@@ -2,9 +2,11 @@
  * ระบบดึงชื่อ หน่วยงาน เบอร์โทร (ปิดบัง) และหมายเหตุมาให้ตรวจสอบก่อนกดยืนยัน
  * ใช้ Firestore REST (คำขอเดียว) เพื่อให้ค้นหาเร็ว */
 import { restConfigured, restGet, restCheckin } from './rest.js';
+import { initTheme, restTheme } from './rest-theme.js';
 import { $, esc, toast, errMsg, fmtTime, normCode, validCode, DEFAULT_SETTINGS } from './ui.js';
 
 let settings = { ...DEFAULT_SETTINGS }, current = null, scanner = null, busy = false;
+initTheme('checkin');
 
 if (!restConfigured) {
   document.body.insertAdjacentHTML('afterbegin', '<div class="cfgwarn">ยังไม่ได้ตั้งค่า Firebase ในไฟล์ docs/js/firebase-config.js</div>');
@@ -20,6 +22,7 @@ async function loadSettings() {
   try {
     settings = { ...DEFAULT_SETTINGS, ...((await restGet('settings/event')) || {}) };
     $('evName').textContent = settings.eventName;
+    restTheme(settings, 'checkin');
     $('closedBox').style.display = settings.checkinOpen ? 'none' : 'block';
     if (current) render();
   } catch (e) { /* ใช้ค่าเริ่มต้น */ }

@@ -3,17 +3,19 @@ import {
   collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { gate } from './gate.js';
+import { liveTheme } from './live-theme.js';
 import { decide, watchSelfClaims } from './ops.js';
-import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, DEFAULT_SETTINGS } from './ui.js';
+import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS } from './ui.js';
 
 const stageRef = () => doc(db, 'stage', 'current');
 let me = '', prizes = [], sel = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
 const imgCache = {};
 const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claimed) || 0) - (Number(p.pending) || 0));
 
+liveTheme('draw');
 gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีกร)', ({ email }) => {
   me = email;
-  onSnapshot(doc(db, 'settings', 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; }, showErr);
+  onSnapshot(doc(db, 'settings', 'event'), s => { settings = { ...DEFAULT_SETTINGS, ...(s.data() || {}) }; renderPrizes(); renderSel(); }, showErr);
   onSnapshot(query(collection(db, 'prizes'), orderBy('order')), snap => {
     prizes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPrizes(); renderSel();
@@ -32,7 +34,7 @@ function renderPrizes() {
     const r = remaining(p);
     const d = document.createElement('div');
     d.className = 'prize' + (sel === p.id ? ' sel' : '') + (r || p.pending ? '' : ' done');
-    d.innerHTML = `<div class="grow"><b>${esc(p.name)}</b><br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span></div>
+    d.innerHTML = `<div class="grow"><b>${esc(p.name)}</b><br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
       <span class="status ${r ? '' : (p.pending ? 'warn' : 'ok')}">${r ? 'พร้อมสุ่ม' : (p.pending ? 'รอยืนยัน' : 'ครบแล้ว')}</span>`;
     d.onclick = () => selectPrize(p.id);
     box.appendChild(d);
@@ -55,7 +57,7 @@ async function selectPrize(id) {
   renderPrizes(); renderSel(); loadImg(p);
   try {
     await setDoc(stageRef(), {
-      phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0,
+      phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
       roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me
     });
   } catch (e) { showErr(e); }
@@ -78,7 +80,7 @@ function renderSel() {
   if (!p) { $('pendPanel').classList.add('hidden'); $('doneTPanel').classList.add('hidden'); return; }
   const r = remaining(p);
   $('selName').textContent = p.name;
-  $('selMeta').textContent = `จำนวน ${p.quantity || 0} • รับสิทธิ์แล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • ยังขาด ${r}`;
+  $('selMeta').textContent = `จำนวน ${p.quantity || 0} • รับสิทธิ์แล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • ยังขาด ${r} • ผู้มีสิทธิ์ลุ้น: ${groupLabel(p, settings)}`;
   const cnt = $('drawCount'); cnt.max = Math.max(1, r);
   if (lastRem !== r) { cnt.value = Math.max(1, r); lastRem = r; }
 
@@ -119,12 +121,13 @@ async function draw() {
     const conds = [where('win', '==', null)];
     if (settings.requireCheckin) conds.push(where('checkedIn', '==', true));
     const snap = await getDocs(query(collection(db, 'people'), ...conds));
-    const pool = shuffle(snap.docs.map(d => ({ code: d.id, ...d.data() })));
-    if (!pool.length) throw new Error(settings.requireCheckin ? 'ไม่มีผู้ที่เช็คอินแล้วและยังมีสิทธิ์' : 'ไม่มีผู้ที่ยังมีสิทธิ์');
+    const allowed = (p.groups || []).length ? new Set(p.groups) : null;   // กลุ่มที่มีสิทธิ์ลุ้นรางวัลนี้
+    const pool = shuffle(snap.docs.map(d => ({ code: d.id, ...d.data() })).filter(x => !allowed || allowed.has(x.group || '')));
+    if (!pool.length) throw new Error('ไม่มีผู้มีสิทธิ์ลุ้นรางวัลนี้' + (allowed ? ` ในกลุ่ม ${groupLabel(p, settings)}` : '') + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
     const sample = pool.slice(0, 80).map(x => String(x.name || ''));
     const count = Math.min(n, pool.length);
     const prevNames = winners.filter(w => w.status === 'claimed').map(w => w.name);
-    const base = { prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, roundId, pool: sample, prevNames, by: me };
+    const base = { prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me };
 
     // จอ Display เริ่มหมุนทันที
     await setDoc(stageRef(), { ...base, phase: 'spinning', count, winners: [], updatedAt: serverTimestamp() });
@@ -146,6 +149,7 @@ async function draw() {
         const d = s.data();
         if (d.win) continue;                                   // ได้แล้วคัดออก
         if (settings.requireCheckin && d.checkedIn !== true) continue;
+        if (allowed && !allowed.has(d.group || '')) continue;
         out.push({ code: s.id, name: String(d.name || ''), department: String(d.department || '') });
       }
       if (!out.length) throw new Error('ไม่มีผู้มีสิทธิ์เหลืออยู่');
@@ -166,7 +170,7 @@ async function draw() {
   } catch (e) {
     showErr(e);
     if (spinning) {
-      setDoc(stageRef(), { phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0,
+      setDoc(stageRef(), { phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
         roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).catch(() => {});
     }
   } finally { busy = false; renderSel(); }

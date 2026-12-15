@@ -2,12 +2,14 @@
 import { db } from './fb.js';
 import { collection, doc, getDoc, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { gate } from './gate.js';
+import { liveTheme } from './live-theme.js';
 import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, fmtTime, normCode, validCode, toDate } from './ui.js';
 
 let me = '', pend = [], scanner = null, lastCode = '';
 const STATUS_TH = { pending: 'รอยืนยัน', claimed: 'รับสิทธิ์แล้ว', forfeited: 'สละสิทธิ์', cancelled: 'ยกเลิก' };
 
+liveTheme('desk');
 gate(['admin', 'controller'], 'จุดรับรางวัล (เจ้าหน้าที่)', ({ email }) => {
   me = email;
   watchSelfClaims(c => { toast('รหัส ' + c.code + ' ยืนยันรับสิทธิ์จากมือถือแล้ว'); if (c.code === lastCode) lookup(lastCode); });

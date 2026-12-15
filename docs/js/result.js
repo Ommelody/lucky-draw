@@ -1,8 +1,10 @@
 /* ตรวจสอบผลรางวัลด้วยรหัสพนักงาน (Firestore REST: ค้นหาเร็ว) */
 import { restConfigured, restGet, restSelfClaim } from './rest.js';
+import { initTheme, restTheme } from './rest-theme.js';
 import { $, esc, toast, errMsg, normCode, validCode, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
 
 let settings = { ...DEFAULT_SETTINGS }, ready = null;
+initTheme('result');
 
 if (!restConfigured) {
   document.body.insertAdjacentHTML('afterbegin', '<div class="cfgwarn">ยังไม่ได้ตั้งค่า Firebase ในไฟล์ docs/js/firebase-config.js</div>');
@@ -10,6 +12,7 @@ if (!restConfigured) {
   ready = restGet('settings/event').then(d => {
     settings = { ...DEFAULT_SETTINGS, ...(d || {}) };
     $('evName').textContent = settings.eventName;
+    restTheme(settings, 'result');
   }).catch(() => {});
   $('form').onsubmit = (e) => { e.preventDefault(); check($('code').value); };
   const q = new URLSearchParams(location.search).get('code');

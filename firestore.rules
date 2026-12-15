@@ -48,6 +48,11 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (isStaff() && onlyChanges(['pending', 'claimed']));
     }
+    // ภาพพื้นหลังและไฟล์ประกอบธีม
+    match /assets/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
     match /prizeImages/{id} {
       allow read: if true;
       allow write: if isAdmin();

@@ -7,6 +7,8 @@
 import { db, requireConfig } from './fb.js';
 import { doc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { $, esc, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
+import { liveTheme } from './live-theme.js';
+liveTheme('display');
 
 const MIN_SPIN = 4000, SLOW = 1500;
 let first = true, view = { mode: 'idle', roundId: null, pending: null };
@@ -23,12 +25,38 @@ if (requireConfig()) {
   onSnapshot(doc(db, 'stage', 'current'), s => { lastStage = s.data() || { phase: 'idle' }; handle(lastStage); first = false; updateClaimQr(); }, () => {});
 }
 
-function handle(s) {
-  if (!s.phase || s.phase === 'idle' || !s.prizeId) {
-    stopRoll(); view = { mode: 'idle', roundId: null, pending: null }; watchPrize(null);
-    $('vWelcome').classList.remove('hidden'); $('vPrize').classList.add('hidden'); $('vClaim').classList.add('hidden'); return;
+const SCREENS = ['vWelcome', 'vCheckin', 'vSummary', 'vPrize'];
+function showScreen(id) { SCREENS.forEach(x => $(x).classList.toggle('hidden', x !== id)); if (id !== 'vPrize') $('vClaim').classList.add('hidden'); }
+const siteBase = () => location.href.replace(/[^/]*([?#].*)?$/, '');
+
+function showCheckin() {
+  if (window.qrcode && !$('checkinQr').src) {
+    const q = window.qrcode(0, 'M'); q.addData(siteBase() + 'checkin.html'); q.make();
+    $('checkinQr').src = q.createDataURL(10, 2);
   }
-  $('vWelcome').classList.add('hidden'); $('vPrize').classList.remove('hidden');
+  showScreen('vCheckin');
+}
+function showSummary(s) {
+  const list = (s.summary || []).filter(b => (b.names || []).length);
+  const total = list.reduce((n, b) => n + b.names.length + 1.5, 0);
+  const box = $('sumBody');
+  box.style.setProperty('--scol', total > 60 ? 4 : total > 30 ? 3 : list.length > 1 ? 2 : 1);
+  box.style.setProperty('--ssize', total > 90 ? '1.05vw' : total > 60 ? '1.25vw' : total > 30 ? '1.5vw' : '2vw');
+  box.innerHTML = list.length ? list.map(b => `<div class="sblock"><h4>${esc(b.prize)} <span class="note">(${b.names.length})</span></h4>
+    ${b.names.map(n => `<div class="n">${esc(n.name)} <span>${esc(n.department || '')}</span></div>`).join('')}</div>`).join('')
+    : '<p class="pmeta" style="text-align:center">ยังไม่มีผู้ได้รับรางวัล</p>';
+  showScreen('vSummary');
+}
+
+function handle(s) {
+  if (s.phase === 'checkin' || s.phase === 'summary' || !s.phase || s.phase === 'idle' || !s.prizeId) {
+    stopRoll(); view = { mode: 'idle', roundId: null, pending: null }; watchPrize(null);
+    if (s.phase === 'checkin') showCheckin();
+    else if (s.phase === 'summary') showSummary(s);
+    else showScreen('vWelcome');
+    return;
+  }
+  showScreen('vPrize');
   $('pName').textContent = s.prizeName || '';
   watchPrize(s.prizeId); setImage(s);
 
@@ -69,7 +97,7 @@ function watchPrize(id) {
   if (!id) return;
   prizeUnsub = onSnapshot(doc(db, 'prizes', id), s => {
     const d = s.data() || {};
-    $('pMeta').textContent = `จำนวน ${d.quantity || 0} รางวัล` + (d.claimed ? ` • มอบแล้ว ${d.claimed}` : '');
+    $('pMeta').textContent = `จำนวน ${d.quantity || 0} รางวัล` + (d.claimed ? ` • มอบแล้ว ${d.claimed}` : '') + (lastStage && lastStage.groupNames && lastStage.groupNames !== 'ทุกกลุ่ม' ? ` • สิทธิ์ลุ้น: ${lastStage.groupNames}` : '');
   }, () => {});
 }
 

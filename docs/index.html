@@ -25,4 +25,10 @@
     </div>
   </div>
 </div>
+<script type="module">
+import { restConfigured, restGet } from './js/rest.js';
+import { initTheme, restTheme } from './js/rest-theme.js';
+initTheme('index');
+if (restConfigured) restGet('settings/event').then(s => s && restTheme(s, 'index')).catch(() => {});
+</script>
 </body></html>

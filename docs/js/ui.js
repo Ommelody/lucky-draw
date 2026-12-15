@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   requireCheckin: true,
   checkinOpen: true,
   resultsOpen: false,
+  groups: [],                // [{id, name}] กลุ่มผู้เข้าร่วม (เช่น แพทย์ นักศึกษา พนักงาน)
   claimMode: 'desk'          // 'desk' = ยืนยันที่จุดรับรางวัล, 'self' = ผู้โชคดีกดยืนยันเองจากมือถือ
 };
 
@@ -60,6 +61,13 @@ export function shuffle(arr) {
 export function uid() {
   if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, '');
   const a = new Uint32Array(4); crypto.getRandomValues(a); return Array.from(a, x => x.toString(16).padStart(8, '0')).join('');
+}
+/** ชื่อกลุ่มที่มีสิทธิ์ลุ้นรางวัล (ว่าง = ทุกกลุ่ม) */
+export function groupLabel(prize, settings) {
+  const ids = (prize && prize.groups) || [];
+  if (!ids.length) return 'ทุกกลุ่ม';
+  const map = Object.fromEntries(((settings && settings.groups) || []).map(g => [g.id, g.name]));
+  return ids.map(id => map[id] || '(กลุ่มที่ถูกลบ)').join(', ');
 }
 export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
