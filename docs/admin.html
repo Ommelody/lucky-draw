@@ -3,60 +3,114 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lucky Draw - Admin</title>
 <link rel="stylesheet" href="css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head><body>
-<div id="toast" class="toast hidden"></div>
-
-<div id="loginBox" class="wrap hidden">
-  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1><p class="sub">Admin</p>
-  <div class="panel" style="max-width:430px;margin:30px auto">
-    <p id="noApi" class="note bad hidden">ยังไม่ได้ตั้งค่า API URL ในไฟล์ docs/config.js</p>
-    <label for="pin">PIN Admin</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="กรอก PIN">
-    <div class="row" style="margin-top:14px"><button class="gold" style="flex:1" onclick="doLogin('admin')">เข้าสู่ระบบ Admin</button></div>
+<div id="gate" class="hidden"></div>
+<div id="app" class="wrap hidden">
+  <div class="row between">
+    <div><div class="brand" style="text-align:left">GOLDEN NIGHT EDITION</div><h1 class="title" style="text-align:left;margin:4px 0">ตั้งค่าการสุ่มรางวัล (Admin)</h1></div>
+    <div class="row"><span id="whoami" class="note"></span><a class="btnlink darkbtn small" href="draw.html">หน้ากดสุ่ม</a><a class="btnlink darkbtn small" href="display.html" target="_blank">จอ Display</a><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
   </div>
-</div>
+  <div id="stats" class="grid" style="margin-top:12px"></div>
 
-<div id="appBox" class="wrap hidden">
-  <div class="brand">GOLDEN NIGHT EDITION</div><h1 class="title">LUCKY DRAW</h1>
-  <p class="sub">Admin • <span id="eventStatus" class="status">CONNECTING</span></p>
-  <div id="stats" class="grid"></div>
-
-  <div class="panel">
-    <div class="row between"><h2 style="color:var(--gold);margin:0">Admin Management</h2><button class="darkbtn" onclick="doLogout()">ออกจากระบบ</button></div>
-
-    <h3>1. สถานะกิจกรรม</h3>
-    <div class="row"><button class="darkbtn" onclick="setStatus('ready')">READY</button><button class="gold" onclick="setStatus('live')">เปิด LIVE</button><button class="danger" onclick="setStatus('closed')">CLOSE</button></div>
-
-    <h3>2. นำเข้ารายชื่อ CSV</h3>
-    <p class="note">คอลัมน์: participant_code, full_name, department (บันทึกเป็น UTF-8) รหัสที่ซ้ำจะถูกข้าม<br>ใน Excel ให้ตั้งคอลัมน์รหัสเป็นชนิด "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
-    <p><a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดไฟล์ตัวอย่าง (CSV)</a></p>
-    <input type="file" id="csvFile" accept=".csv"><button id="importBtn" class="gold" style="margin-top:10px" onclick="importCsv()">นำเข้ารายชื่อ</button>
-
-    <h3>3. Check-in หน้างาน</h3>
-    <div class="row"><div class="field"><input id="checkCode" placeholder="รหัสผู้เข้าร่วม" onkeydown="if(event.key==='Enter')checkIn()"></div><button class="gold" onclick="checkIn()">Check-in</button></div>
-    <div class="row" style="margin-top:12px"><div class="field"><input id="searchBox" placeholder="ค้นหารหัส / ชื่อ / หน่วยงาน" oninput="renderParticipants()"></div></div>
-    <p id="partInfo" class="note"></p>
-    <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th><th></th></tr></thead><tbody id="partRows"></tbody></table></div>
-
-    <h3>4. ของรางวัล</h3>
-    <div class="row"><div class="field"><input id="prizeName" placeholder="ชื่อรางวัล"></div><div class="field" style="max-width:140px;min-width:100px"><input id="prizeQty" type="number" min="1" placeholder="จำนวน"></div><div class="field"><input id="prizeImg" placeholder="URL รูปรางวัล https:// (ไม่บังคับ)"></div><button class="gold" onclick="addPrize()">เพิ่ม</button></div>
-    <div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>รางวัล</th><th>จับแล้ว</th><th>สถานะ</th><th></th></tr></thead><tbody id="adminPrizes"></tbody></table></div>
-
-    <h3>5. ผู้ได้รับรางวัล / ยกเลิกผล</h3>
-    <p class="note">การยกเลิกจะคืนสิทธิ์ให้บุคคลนั้นและคืนจำนวนรางวัล พร้อมบันทึกเหตุผลในชีต Logs</p>
-    <div class="tablewrap"><table><thead><tr><th>ชื่อ</th><th>รางวัล</th><th>เวลา</th><th></th></tr></thead><tbody id="adminWinners"></tbody></table></div>
+  <div class="tabs" id="tabs">
+    <button data-tab="tSettings" class="on">ตั้งค่างาน & ลิงก์</button>
+    <button data-tab="tPeople">รายชื่อ / เช็คอิน</button>
+    <button data-tab="tPrizes">ของรางวัล</button>
+    <button data-tab="tWinners">ผู้ได้รับรางวัล</button>
+    <button data-tab="tUsers">ผู้ใช้งาน</button>
+    <button data-tab="tTools">ล้างข้อมูล</button>
   </div>
-</div>
 
-<div id="cancelModal" class="modal hidden">
-  <div class="panel">
-    <h3 style="margin-top:0">ยกเลิกผลรางวัล</h3>
-    <p class="muted">ผู้ได้รับรางวัล: <b id="cancelWho"></b></p>
-    <label for="cancelReason">เหตุผล</label><input id="cancelReason" placeholder="เช่น ผู้ได้รับรางวัลไม่อยู่ในงาน" onkeydown="if(event.key==='Enter')confirmCancel()">
-    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="darkbtn" onclick="closeCancel()">ปิด</button><button class="danger" onclick="confirmCancel()">ยืนยันยกเลิก</button></div>
-  </div>
-</div>
+  <!-- ตั้งค่างาน -->
+  <section id="tSettings" class="panel">
+    <h2>ตั้งค่างาน</h2>
+    <div class="row">
+      <div class="field"><label for="sName">ชื่องาน</label><input id="sName"></div>
+      <div class="field"><label for="sSub">ข้อความใต้ชื่องาน (จอ Display)</label><input id="sSub"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="sNotWon">ข้อความเมื่อไม่ได้รางวัล (หน้าตรวจสอบผล)</label><input id="sNotWon"></div>
+      <div class="field"><label for="sPending">ข้อความเมื่อรอยืนยันสิทธิ์</label><input id="sPending"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="sReq"> สุ่มเฉพาะผู้ที่เช็คอินแล้ว</label>
+    <label class="check"><input type="checkbox" id="sCheckin"> เปิดรับเช็คอิน</label>
+    <label class="check"><input type="checkbox" id="sResults"> เปิดให้ตรวจสอบผลรางวัล</label>
+    <button class="gold" id="saveSettings" style="margin-top:8px">บันทึกการตั้งค่า</button>
 
-<script src="config.js"></script>
-<script src="js/common.js"></script>
-<script src="js/admin.js"></script>
+    <h2 style="margin-top:26px">ลิงก์และ QR Code</h2>
+    <p class="note">พิมพ์ QR เช็คอินติดหน้างาน ผู้เข้าร่วมสแกนด้วยมือถือแล้วกรอกรหัสพนักงาน</p>
+    <div class="grid" id="links"></div>
+  </section>
+
+  <!-- รายชื่อ -->
+  <section id="tPeople" class="panel hidden">
+    <h2>อัปโหลดรายชื่อ</h2>
+    <p class="note">ไฟล์ CSV (UTF-8) คอลัมน์ <code>employee_code, full_name, department, phone, note</code> • รหัสซ้ำกับที่มีอยู่ = อัปเดตชื่อ/หน่วยงาน/เบอร์/หมายเหตุ (สถานะเช็คอินและรางวัลคงเดิม)<br>
+      ใน Excel ให้ตั้งคอลัมน์รหัสและเบอร์โทรเป็น "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
+    <div class="row">
+      <a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดเทมเพลต CSV</a>
+      <div class="field"><input type="file" id="csvFile" accept=".csv,text/csv"></div>
+      <button class="gold" id="importBtn">อัปโหลดรายชื่อ</button>
+    </div>
+    <p id="importMsg" class="note"></p>
+
+    <h2 style="margin-top:22px">รายชื่อทั้งหมด</h2>
+    <div class="row">
+      <div class="field"><input id="pSearch" placeholder="ค้นหารหัส / ชื่อ / หน่วยงาน / เบอร์"></div>
+      <select id="pFilter" style="max-width:220px"><option value="">ทั้งหมด</option><option value="in">เช็คอินแล้ว</option><option value="out">ยังไม่เช็คอิน</option><option value="won">ได้รางวัล/รอยืนยัน</option></select>
+      <button class="darkbtn small" id="exportPeople">ส่งออก CSV</button>
+    </div>
+    <p id="pInfo" class="note"></p>
+    <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>เบอร์โทร</th><th>หมายเหตุ</th><th>เช็คอิน</th><th>รางวัล</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div>
+  </section>
+
+  <!-- ของรางวัล -->
+  <section id="tPrizes" class="panel hidden">
+    <h2>เพิ่มของรางวัล</h2>
+    <div class="row">
+      <div class="field"><label for="nName">ชื่อรางวัล</label><input id="nName"></div>
+      <div class="field" style="max-width:130px;min-width:100px"><label for="nQty">จำนวน</label><input id="nQty" type="number" min="1" value="1"></div>
+      <div class="field" style="max-width:130px;min-width:100px"><label for="nOrder">ลำดับ</label><input id="nOrder" type="number" value="1"></div>
+      <div class="field"><label for="nImg">รูปรางวัล (ไม่บังคับ)</label><input id="nImg" type="file" accept="image/*"></div>
+      <button class="gold" id="addPrize" style="margin-top:26px">เพิ่ม</button>
+    </div>
+    <p class="note">ระบบย่อรูปให้อัตโนมัติ • ลำดับน้อยแสดงก่อน • จำนวนต้องไม่น้อยกว่าที่มอบ/รอยืนยันไปแล้ว</p>
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รูป</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ลำดับ</th><th>สถานะ</th><th>เปลี่ยนรูป</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
+  </section>
+
+  <!-- ผู้ได้รับรางวัล -->
+  <section id="tWinners" class="panel hidden">
+    <div class="row between"><h2>ผู้ได้รับรางวัล</h2><button class="darkbtn small" id="exportWinners">ส่งออก CSV</button></div>
+    <div class="row"><select id="wFilter" style="max-width:240px"><option value="">ทุกสถานะ</option><option value="claimed">รับสิทธิ์แล้ว</option><option value="pending">รอยืนยัน</option><option value="forfeited">สละสิทธิ์</option><option value="cancelled">ยกเลิกโดย Admin</option></select></div>
+    <p class="note">"คืนสิทธิ์" = ยกเลิกผลและให้บุคคลนั้นกลับมามีสิทธิ์ลุ้นอีกครั้ง (คืนจำนวนรางวัลด้วย)</p>
+    <div class="tablewrap"><table><thead><tr><th>เวลา</th><th>รางวัล</th><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>สถานะ</th><th></th></tr></thead><tbody id="wRows"></tbody></table></div>
+  </section>
+
+  <!-- ผู้ใช้งาน -->
+  <section id="tUsers" class="panel hidden">
+    <h2>ผู้ใช้งานระบบ</h2>
+    <p class="note">admin = ตั้งค่าได้ทั้งหมด • controller = ใช้หน้ากดสุ่มเท่านั้น • ใส่รหัสผ่านเพื่อสร้างบัญชีใหม่ (เว้นว่างถ้าบัญชีมีอยู่แล้ว)</p>
+    <div class="row">
+      <div class="field"><label for="uEmail">อีเมล</label><input id="uEmail" type="email"></div>
+      <div class="field"><label for="uPass">รหัสผ่าน (≥ 6 ตัว)</label><input id="uPass" type="password" autocomplete="new-password"></div>
+      <div class="field" style="max-width:180px"><label for="uRole">บทบาท</label><select id="uRole"><option value="controller">controller</option><option value="admin">admin</option></select></div>
+      <button class="gold" id="addUser" style="margin-top:26px">เพิ่มผู้ใช้</button>
+    </div>
+    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>อีเมล</th><th>บทบาท</th><th></th></tr></thead><tbody id="uRows"></tbody></table></div>
+  </section>
+
+  <!-- ล้างข้อมูล -->
+  <section id="tTools" class="panel hidden">
+    <h2>ล้างข้อมูล (ระวัง: ย้อนกลับไม่ได้)</h2>
+    <p class="note">ใช้หลังซ้อมระบบ หรือเริ่มงานใหม่ ระบบจะให้พิมพ์คำยืนยันก่อนทุกครั้ง</p>
+    <div class="row" style="margin-top:10px">
+      <button class="danger" id="resetDraws">ล้างผลการจับรางวัลทั้งหมด</button>
+      <button class="danger" id="resetCheckins">ล้างสถานะเช็คอินทั้งหมด</button>
+      <button class="danger" id="deletePeople">ลบรายชื่อทั้งหมด</button>
+    </div>
+    <p id="toolMsg" class="note"></p>
+  </section>
+</div>
+<script type="module" src="js/admin.js"></script>
 </body></html>

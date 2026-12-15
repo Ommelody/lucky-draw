@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - ตรวจสอบผลรางวัล</title>
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<canvas id="confetti"></canvas>
+<div class="wrap narrow">
+  <div class="brand">GOLDEN NIGHT EDITION</div>
+  <h1 class="title">ตรวจสอบผลรางวัล</h1>
+  <p class="sub" id="evName"></p>
+  <form class="panel" id="form">
+    <label for="code">รหัสพนักงาน</label>
+    <input id="code" autocomplete="off" placeholder="กรอกรหัสพนักงาน" required>
+    <button class="gold" style="width:100%;margin-top:12px" id="btn">ตรวจสอบ</button>
+  </form>
+  <div id="result"></div>
+</div>
+<script type="module" src="js/result.js"></script>
+</body></html>

@@ -3,38 +3,32 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lucky Draw - Display</title>
 <link rel="stylesheet" href="css/app.css">
-</head><body ondblclick="toggleFullscreen()">
+</head><body ondblclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">
 <canvas id="confetti"></canvas>
-<div id="toast" class="toast hidden"></div>
 <div class="screen">
   <div class="brand">GOLDEN NIGHT • LUCKY DRAW</div>
-  <div id="displayEvent" class="title">GOLDEN NIGHT</div>
-  <p id="noApi" class="note bad hidden">ยังไม่ได้ตั้งค่า API URL ในไฟล์ docs/config.js</p>
-  <div id="displayWelcome" class="panel" style="width:min(1100px,95vw);padding:5vw">
-    <div style="font-size:clamp(24px,3vw,42px);color:var(--muted);letter-spacing:4px">WELCOME TO</div>
+  <div id="evName" class="title">GOLDEN NIGHT LUCKY DRAW</div>
+
+  <div id="vWelcome" class="panel welcome">
+    <div style="font-size:clamp(22px,3vw,42px);color:var(--muted);letter-spacing:4px">WELCOME TO</div>
     <div class="title">LUCKY DRAW</div>
-    <div style="font-size:clamp(16px,2vw,26px);color:var(--gold2)">ค่ำคืนแห่งโชคดี</div>
-    <div class="grid" style="margin-top:35px">
-      <div class="stat">ผู้ Check-in<b id="displayChecked">0</b></div><div class="stat">ผู้มีสิทธิ์<b id="displayEligible">0</b></div>
+    <div id="evSub" style="font-size:clamp(18px,2.4vw,34px);color:var(--gold2)"></div>
+  </div>
+
+  <div id="vPrize" class="vprize big hidden">
+    <div class="phead">
+      <img id="pImg" class="pimg hidden" alt="">
+      <div>
+        <div id="pLabel" class="plabel">รางวัลถัดไป</div>
+        <div id="pName" class="pname"></div>
+        <div id="pMeta" class="pmeta"></div>
+      </div>
     </div>
+    <div id="wGrid" class="wgrid hidden"></div>
+    <div id="vPrev" class="prev hidden"></div>
   </div>
-  <div id="displayReady" class="panel hidden" style="width:min(1100px,95vw);padding:5vw">
-    <div style="font-size:clamp(20px,3vw,40px);letter-spacing:5px;color:var(--muted)">รางวัลถัดไป</div>
-    <img id="readyImg" class="prizeimg hidden" alt="" style="margin-top:20px">
-    <div id="readyPrize" class="title" style="font-size:clamp(34px,7vw,96px)"></div>
-    <div style="font-size:clamp(16px,2vw,28px);color:var(--gold2)">เตรียมพบกับผู้โชคดี...</div>
-  </div>
-  <div id="displayWinner" class="winner hidden">
-    <div id="displayHead" style="font-size:clamp(20px,3vw,40px);letter-spacing:5px;color:var(--gold)">CONGRATULATIONS</div>
-    <img id="displayImg" class="prizeimg hidden" alt="">
-    <div id="displayPrize" class="prizename"></div>
-    <div id="displayName" class="name"></div>
-    <div id="displayDept" style="font-size:clamp(18px,2.5vw,32px);color:var(--muted)"></div>
-    <div id="displayTime" class="note" style="margin-top:18px"></div>
-  </div>
-  <div class="brand" style="margin-top:35px">MAY LUCK BE WITH YOU</div>
+
+  <div class="brand" style="margin-top:2.5vw">MAY LUCK BE WITH YOU</div>
 </div>
-<script src="config.js"></script>
-<script src="js/common.js"></script>
-<script src="js/display.js"></script>
+<script type="module" src="js/display.js"></script>
 </body></html>

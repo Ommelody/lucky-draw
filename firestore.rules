@@ -1,0 +1,74 @@
+rules_version = '2';
+// Lucky Draw - Firestore Security Rules
+// วางทั้งไฟล์ที่ Firebase Console > Firestore Database > Rules แล้วกด Publish
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function email() { return request.auth.token.email.lower(); }
+    function hasRole() {
+      return request.auth != null && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/roles/$(email()));
+    }
+    function role() { return get(/databases/$(database)/documents/roles/$(email())).data.role; }
+    function isAdmin() { return hasRole() && role() == 'admin'; }
+    function isStaff() { return hasRole() && role() in ['admin', 'controller']; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function checkinOpen() {
+      return get(/databases/$(database)/documents/settings/event).data.get('checkinOpen', false) == true;
+    }
+
+    // บทบาทผู้ใช้: roles/{email ตัวพิมพ์เล็ก} = { role: 'admin' | 'controller' }
+    match /roles/{e} {
+      allow get: if request.auth != null && request.auth.token.email != null && email() == e;
+      allow read, write: if isAdmin();
+    }
+
+    // ตั้งค่างาน: ทุกคนอ่านได้ (หน้า Display / เช็คอิน / ตรวจผล)
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // สถานะจอ Display
+    match /stage/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    // ของรางวัล: พิธีกรแก้ได้เฉพาะตัวนับ
+    match /prizes/{id} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isStaff() && onlyChanges(['pending', 'claimed']));
+    }
+    match /prizeImages/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // รายชื่อ (ข้อมูลที่แสดงได้: ชื่อ หน่วยงาน เบอร์แบบปิดบัง หมายเหตุ สถานะ)
+    match /people/{code} {
+      allow get: if true;                       // ค้นด้วยรหัสทีละคน (เช็คอิน / ตรวจผล)
+      allow list: if isStaff();                 // ดึงรายชื่อทั้งหมดได้เฉพาะเจ้าหน้าที่
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isStaff() && onlyChanges(['win']))
+        || (resource.data.checkedIn != true     // เช็คอินด้วยตนเอง: เปลี่ยนได้แค่ false -> true
+            && checkinOpen()
+            && onlyChanges(['checkedIn', 'checkedInAt'])
+            && request.resource.data.checkedIn == true
+            && request.resource.data.checkedInAt == request.time);
+    }
+
+    // เบอร์โทรเต็ม: Admin เท่านั้น
+    match /people_private/{code} {
+      allow read, write: if isAdmin();
+    }
+
+    // ประวัติการจับรางวัล
+    match /winners/{id} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+  }
+}

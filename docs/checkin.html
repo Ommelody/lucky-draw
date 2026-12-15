@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - เช็คอิน</title>
+<link rel="stylesheet" href="css/app.css">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head><body>
+<div class="wrap narrow">
+  <div class="brand">GOLDEN NIGHT EDITION</div>
+  <h1 class="title">เช็คอินเข้างาน</h1>
+  <p class="sub" id="evName"></p>
+
+  <div class="panel" id="closedBox" style="display:none;text-align:center"><h2>ปิดรับเช็คอินแล้ว</h2></div>
+
+  <form class="panel" id="form">
+    <label for="code">รหัสพนักงาน</label>
+    <input id="code" inputmode="text" autocomplete="off" placeholder="กรอกรหัสพนักงาน" required>
+    <div class="row" style="margin-top:12px">
+      <button class="gold" style="flex:1" id="findBtn">ค้นหา</button>
+      <button class="darkbtn" type="button" id="scanBtn">สแกน QR บัตร</button>
+    </div>
+    <div id="reader" class="hidden"></div>
+  </form>
+
+  <div id="result"></div>
+</div>
+<script type="module" src="js/checkin.js"></script>
+</body></html>

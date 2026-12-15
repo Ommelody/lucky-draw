@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="th"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lucky Draw - หน้ากดสุ่ม</title>
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<div id="gate" class="hidden"></div>
+<div id="app" class="wrap hidden">
+  <div class="row between">
+    <div><div class="brand" style="text-align:left">GOLDEN NIGHT EDITION</div><h1 class="title" style="text-align:left;margin:4px 0">หน้ากดสุ่มรางวัล</h1></div>
+    <div class="row"><span id="whoami" class="note"></span><a class="btnlink darkbtn small" href="display.html" target="_blank">เปิดจอ Display</a><button class="darkbtn small" id="idleBtn">จอ: หน้าต้อนรับ</button><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <h2>1. เลือกรางวัล</h2>
+      <p class="note">เมื่อเลือก จอ Display จะแสดงรูปและชื่อรางวัลทันที</p>
+      <div id="prizeList" class="plist"><p class="muted">กำลังโหลด...</p></div>
+    </div>
+
+    <div>
+      <div class="panel" id="selPanel">
+        <p class="muted" id="noSel">กรุณาเลือกรางวัลทางซ้าย</p>
+        <div id="selBox" class="hidden">
+          <div class="row" style="gap:16px;align-items:center">
+            <img id="selImg" class="thumb hidden" style="width:90px;height:90px" alt="">
+            <div style="flex:1"><div class="muted">รางวัลที่เลือก</div><h2 id="selName" style="font-size:28px;color:var(--gold2)"></h2><div id="selMeta" class="note"></div></div>
+          </div>
+          <h3>2. สุ่มผู้โชคดี</h3>
+          <div class="row">
+            <div class="field" style="max-width:200px"><label for="drawCount">จำนวนที่จะสุ่มรอบนี้</label><input id="drawCount" type="number" min="1" value="1"></div>
+            <div class="field"><p id="drawHint" class="note bad" style="margin-top:28px"></p></div>
+          </div>
+          <button id="drawBtn" class="gold bigbtn" style="margin-top:12px" disabled>เริ่มหมุน</button>
+          <p class="note">สุ่มจากผู้ที่เช็คอินแล้วและยังไม่เคยได้รางวัล (ได้แล้วคัดออก) หากผู้โชคดีไม่อยู่ ให้กด "สละสิทธิ์" แล้วสุ่มใหม่ตามจำนวนที่ยังขาด</p>
+        </div>
+      </div>
+
+      <div class="panel hidden" id="pendPanel">
+        <div class="row between"><h2>3. ยืนยันการรับสิทธิ์</h2><button class="okbtn small" id="claimAll">รับสิทธิ์ทั้งหมด</button></div>
+        <p class="note">กด "รับสิทธิ์" เมื่อผู้โชคดีมาแสดงตัว หากไม่มา กด "สละสิทธิ์" แล้วสุ่มใหม่ได้</p>
+        <div id="pendList"></div>
+      </div>
+
+      <div class="panel hidden" id="doneTPanel">
+        <h3 style="margin-top:0">ผู้ได้รับรางวัลนี้แล้ว</h3>
+        <div id="doneList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/draw.js"></script>
+</body></html>
