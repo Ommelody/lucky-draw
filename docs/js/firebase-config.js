@@ -1,10 +1,17 @@
-// ค่าจาก Firebase Console > Project settings > General > Your apps > Web app (SDK setup and configuration: Config)
-// คัดลอกทั้งก้อนมาแทนที่ค่าด้านล่าง (ค่าเหล่านี้ไม่ใช่ความลับ ความปลอดภัยอยู่ที่ Firestore Security Rules)
-export const firebaseConfig = {
-  apiKey: "PASTE_API_KEY",
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyDiIWE1aMXZ9nY1lj2GqXml0WFSC46TypA",
   authDomain: "gen-lang-client-0124658926.firebaseapp.com",
   projectId: "gen-lang-client-0124658926",
   storageBucket: "gen-lang-client-0124658926.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  messagingSenderId: "351003228802",
+  appId: "1:351003228802:web:f35c66a7dc260694f0529b"
 };
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
