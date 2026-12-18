@@ -103,18 +103,29 @@
 
   <!-- ของรางวัล -->
   <section id="tPrizes" class="panel hidden">
-    <h2>เพิ่มของรางวัล</h2>
-    <div class="row">
-      <div class="field" style="max-width:220px"><label for="nKind">ประเภท</label><select id="nKind"><option value="prize">🏆 รางวัล (ยืนยันรับสิทธิ์)</option><option value="game">🎲 เกม (สุ่มผู้เล่น)</option></select></div>
-      <div class="field"><label for="nName">ชื่อรางวัล / ชื่อเกม</label><input id="nName"></div>
-      <div class="field" style="max-width:130px;min-width:100px"><label for="nQty">จำนวน</label><input id="nQty" type="number" min="1" value="1"></div>
-      <div class="field" style="max-width:130px;min-width:100px"><label for="nOrder">ลำดับ</label><input id="nOrder" type="number" value="1"></div>
-      <div class="field"><label for="nImg">รูปรางวัล (ไม่บังคับ)</label><input id="nImg" type="file" accept="image/*"></div>
-      <button class="gold" id="addPrize" style="margin-top:26px">เพิ่ม</button>
+    <div class="row between"><h2 style="margin:0">ของรางวัล &amp; เกม</h2>
+      <span class="note">🎲 เกม: ผู้ถูกเลือกไม่ซ้ำในเกมถัดไป ไม่ต้องยืนยันสิทธิ์ • 🏆 รางวัล: ทุกคนลุ้นได้ ได้แล้วคัดออก</span></div>
+
+    <!-- เพิ่มรายการใหม่ -->
+    <div class="pcard addcard" id="addCard">
+      <label class="imgtile" title="เลือกรูป (ไม่บังคับ)">
+        <input type="file" id="nImg" accept="image/*" hidden>
+        <img id="nImgPrev" alt="" class="hidden"><span class="tilehint">＋ รูป</span>
+      </label>
+      <div class="pbody">
+        <div class="seg" id="nKindSeg"><button type="button" data-k="prize" class="on">🏆 รางวัล</button><button type="button" data-k="game">🎲 เกม</button></div>
+        <input type="hidden" id="nKind" value="prize">
+        <input id="nName" class="pname-in" placeholder="ชื่อรางวัล / ชื่อเกม">
+        <div class="mini">
+          <label><span id="nQtyLbl">จำนวนรางวัล</span><input id="nQty" type="number" min="1" value="1"></label>
+          <label><span>ลำดับแสดง</span><input id="nOrder" type="number" value="1"></label>
+        </div>
+        <div><div class="flabel">ผู้มีสิทธิ์ลุ้น</div><div class="pills" id="nGroups"></div></div>
+      </div>
+      <div class="pfoot"><span class="note">ระบบย่อรูปให้อัตโนมัติ</span><button class="gold" id="addPrize">＋ เพิ่มรายการ</button></div>
     </div>
-    <label>กลุ่มที่มีสิทธิ์ลุ้น (ไม่เลือก = ทุกกลุ่ม)</label><div id="nGroups" class="chips"></div>
-    <p class="note"><b>🎲 เกม</b>: จำนวน = จำนวนผู้เล่นที่ต้องการ สุ่มแล้วผู้ถูกเลือกจะไม่ถูกเลือกในเกมถัดไป ไม่ต้องยืนยันรับสิทธิ์ • <b>🏆 รางวัล</b>: ทุกคน (รวมผู้ที่เคยเล่นเกม) มีสิทธิ์ลุ้น ได้แล้วคัดออกจากรางวัลถัดไป<br>ระบบย่อรูปให้อัตโนมัติ • ลำดับน้อยแสดงก่อน • จำนวนต้องไม่น้อยกว่าที่มอบ/รอยืนยันไปแล้ว</p>
-    <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รูป</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ลำดับ</th><th>สิทธิ์ลุ้น</th><th>สถานะ</th><th>เปลี่ยนรูป</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
+
+    <div id="prRows"></div>
   </section>
 
   <!-- ผู้ได้รับรางวัล -->

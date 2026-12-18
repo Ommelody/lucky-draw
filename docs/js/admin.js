@@ -63,6 +63,8 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
   $('addPrize').onclick = addPrize;
+  bindSeg($('nKindSeg'), (k) => { $('nKind').value = k; $('nQtyLbl').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
+  $('nImg').onchange = () => { const f = $('nImg').files[0]; if (!f) return; $('nImgPrev').src = URL.createObjectURL(f); $('nImgPrev').classList.remove('hidden'); };
   $('wFilter').onchange = renderWinners;
   $('exportWinners').onclick = exportWinners;
   $('addUser').onclick = addUser;
@@ -355,14 +357,15 @@ async function addPrize() {
     const id = uid(), file = $('nImg').files[0];
     const data = file ? await resizeImage(file) : '';
     const b = writeBatch(db);
-    const groups = [...$('nGroups').querySelectorAll('input:checked')].map(x => x.value);
+    const groups = pillValues($('nGroups'));
     const kind = $('nKind').value === 'game' ? 'game' : 'prize';
     b.set(doc(db, P('prizes'), id), { name, kind, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
     if (data) b.set(doc(db, P('prizeImages'), id), { data });
     await b.commit();
     $('nName').value = ''; $('nQty').value = 1; $('nOrder').value = order + 1; $('nImg').value = '';
-    $('nGroups').querySelectorAll('input').forEach(x => x.checked = false);
-    toast('เพิ่มรางวัลแล้ว');
+    $('nImgPrev').classList.add('hidden'); $('nImgPrev').removeAttribute('src');
+    $('nGroups').innerHTML = groupPills([]); bindPills($('nGroups'));
+    toast('เพิ่มรายการแล้ว');
   } catch (e) { showErr(e); } finally { btn.disabled = false; }
 }
 async function prizeThumb(p) {
@@ -376,30 +379,96 @@ async function prizeThumb(p) {
   }
   return imgs[key];
 }
-function renderPrizes() {
-  $('prRows').innerHTML = prizes.map(p => {
-    const key = p.id + ':' + (p.imageVer || 0);
-    if (p.hasImage && !(key in imgs)) prizeThumb(p);
-    const src = imgs[key];
-    const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0);
-    return `<tr data-id="${esc(p.id)}">
-      <td>${isImageData(src) ? `<img class="thumb" src="${src}" alt="">` : '<div class="thumb"></div>'}</td>
-      <td><input data-f="name" value="${esc(p.name)}"><select data-f="kind" style="margin-top:4px;padding:6px" ${used ? 'disabled title="มีผลการสุ่มแล้ว เปลี่ยนประเภทไม่ได้"' : ''}><option value="prize">🏆 รางวัล</option><option value="game" ${p.kind === 'game' ? 'selected' : ''}>🎲 เกม (สุ่มผู้เล่น)</option></select></td>
-      <td style="width:95px"><input data-f="quantity" type="number" min="${Math.max(1, used)}" value="${p.quantity || 1}"></td>
-      <td style="width:85px"><input data-f="order" type="number" value="${p.order || 0}"></td>
-      <td class="chips" style="min-width:170px">${groupChecks(p.groups || [])}</td>
-      <td class="note">${p.kind === 'game' ? `เลือกแล้ว ${p.claimed || 0}` : `รับแล้ว ${p.claimed || 0}<br>รอยืนยัน ${p.pending || 0}`}</td>
-      <td style="min-width:170px"><input data-f="img" type="file" accept="image/*">${p.hasImage ? '<button class="darkbtn small" data-noimg style="margin-top:4px">ลบรูป</button>' : ''}</td>
-      <td class="row" style="flex-wrap:nowrap"><button class="gold small" data-save>บันทึก</button><button class="danger small" data-delp ${used ? 'disabled title="มีผู้ได้รับแล้ว"' : ''}>ลบ</button></td></tr>`;
-  }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีรางวัล</td></tr>';
-  $('nGroups').innerHTML = groupChecks([...$('nGroups').querySelectorAll('input:checked')].map(x => x.value)) || '<span class="note">ยังไม่มีกลุ่ม (ทุกคนมีสิทธิ์)</span>';
-  $('prRows').querySelectorAll('tr[data-id]').forEach(tr => {
-    const id = tr.dataset.id, f = (n) => tr.querySelector(`[data-f="${n}"]`);
-    tr.querySelector('[data-save]').onclick = () => savePrize(id, f('name').value, f('quantity').value, f('order').value, f('img').files[0], [...tr.querySelectorAll('.chips input:checked')].map(x => x.value), f('kind').value);
-    const d = tr.querySelector('[data-delp]'); if (d) d.onclick = () => deletePrize(id);
-    const n = tr.querySelector('[data-noimg]'); if (n) n.onclick = () => removeImage(id);
+const drafts = {};   // ค่าที่แก้ในการ์ดแต่ยังไม่บันทึก (ไม่หายเมื่อข้อมูลอัปเดตจากเซิร์ฟเวอร์)
+function groupPills(selected) {
+  const set = new Set(selected || []), gs = settings.groups || [];
+  if (!gs.length) return '<span class="note">ยังไม่มีกลุ่ม: ทุกคนมีสิทธิ์</span>';
+  return `<button type="button" class="pill ${set.size ? '' : 'on'}" data-all>ทุกกลุ่ม</button>`
+    + gs.map(g => `<button type="button" class="pill ${set.has(g.id) ? 'on' : ''}" data-g="${esc(g.id)}">${esc(g.name)}</button>`).join('');
+}
+function bindPills(box, onChange) {
+  box.querySelectorAll('.pill').forEach(b => b.onclick = () => {
+    if (b.hasAttribute('data-all')) box.querySelectorAll('[data-g]').forEach(x => x.classList.remove('on'));
+    else b.classList.toggle('on');
+    const any = box.querySelector('[data-g].on');
+    const all = box.querySelector('[data-all]'); if (all) all.classList.toggle('on', !any);
+    onChange && onChange();
   });
 }
+const pillValues = (box) => [...box.querySelectorAll('[data-g].on')].map(x => x.dataset.g);
+function bindSeg(seg, onChange) {
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (b.disabled) return;
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    onChange && onChange(b.dataset.k);
+  });
+}
+function prizeCard(p) {
+  const d = drafts[p.id] || {};
+  const v = { name: d.name ?? p.name, quantity: d.quantity ?? p.quantity ?? 1, order: d.order ?? p.order ?? 0, kind: d.kind ?? (p.kind === 'game' ? 'game' : 'prize'), groups: d.groups ?? (p.groups || []) };
+  const key = p.id + ':' + (p.imageVer || 0);
+  if (p.hasImage && !(key in imgs)) prizeThumb(p);
+  const src = d.preview || imgs[key];
+  const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0), game = v.kind === 'game';
+  const lock = used ? 'disabled title="มีผลการสุ่มแล้ว เปลี่ยนประเภทไม่ได้"' : '';
+  return `<div class="pcard ${drafts[p.id] ? 'dirty' : ''}" data-id="${esc(p.id)}">
+    <label class="imgtile" title="คลิกเพื่อเปลี่ยนรูป">
+      <input type="file" accept="image/*" hidden data-f="img">
+      ${isImageData(src) ? `<img src="${src}" alt="">` : ''}<span class="tilehint">${isImageData(src) ? 'เปลี่ยนรูป' : '＋ รูป'}</span>
+    </label>
+    <div class="pbody">
+      <div class="seg" data-f="kind"><button type="button" data-k="prize" class="${game ? '' : 'on'}" ${lock}>🏆 รางวัล</button><button type="button" data-k="game" class="${game ? 'on' : ''}" ${lock}>🎲 เกม</button></div>
+      <input class="pname-in" data-f="name" value="${esc(v.name)}" placeholder="ชื่อ">
+      <div class="mini">
+        <label><span>${game ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'}</span><input data-f="quantity" type="number" min="${Math.max(1, used)}" value="${esc(v.quantity)}"></label>
+        <label><span>ลำดับแสดง</span><input data-f="order" type="number" value="${esc(v.order)}"></label>
+      </div>
+      <div><div class="flabel">ผู้มีสิทธิ์ลุ้น</div><div class="pills" data-f="groups">${groupPills(v.groups)}</div></div>
+    </div>
+    <div class="pfoot">
+      <div class="pstat">${game ? `<span>เลือกแล้ว <b>${p.claimed || 0}</b>/${p.quantity || 0}</span>`
+        : `<span>รับแล้ว <b>${p.claimed || 0}</b></span><span>รอยืนยัน <b>${p.pending || 0}</b></span><span>เหลือ <b>${Math.max(0, (p.quantity || 0) - used)}</b></span>`}</div>
+      <div class="acts">
+        ${p.hasImage ? '<button class="iconbtn" data-noimg title="ลบรูป">ลบรูป</button>' : ''}
+        <button class="iconbtn" data-delp ${used ? 'disabled title="มีผลการสุ่มแล้ว ลบไม่ได้"' : ''}>ลบ</button>
+        <button class="gold small" data-save>${drafts[p.id] ? 'บันทึกการแก้ไข' : 'บันทึก'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+function renderPrizes() {
+  const games = prizes.filter(p => p.kind === 'game'), items = prizes.filter(p => p.kind !== 'game');
+  const sec = (title, list) => list.length ? `<div class="prsec">${title}<span class="cnt">${list.length} รายการ</span></div><div class="prgrid">${list.map(prizeCard).join('')}</div>` : '';
+  $('prRows').innerHTML = (sec('🏆 ของรางวัล', items) + sec('🎲 เกม (สุ่มผู้เล่น)', games)) || '<p class="muted" style="margin-top:14px">ยังไม่มีรายการ เพิ่มรายการแรกด้านบน</p>';
+  // ฟอร์มเพิ่ม
+  const keep = pillValues($('nGroups'));
+  $('nGroups').innerHTML = groupPills(keep); bindPills($('nGroups'));
+  $('prRows').querySelectorAll('.pcard[data-id]').forEach(card => {
+    const id = card.dataset.id, f = (n) => card.querySelector(`[data-f="${n}"]`);
+    const markDirty = () => {
+      const kindBtn = f('kind').querySelector('.on');
+      drafts[id] = { ...(drafts[id] || {}), name: f('name').value, quantity: f('quantity').value, order: f('order').value, kind: kindBtn ? kindBtn.dataset.k : 'prize', groups: pillValues(f('groups')) };
+      card.classList.add('dirty'); card.querySelector('[data-save]').textContent = 'บันทึกการแก้ไข';
+    };
+    ['name', 'quantity', 'order'].forEach(n => f(n).oninput = markDirty);
+    bindSeg(f('kind'), (k) => { markDirty(); card.querySelector('.mini span').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
+    bindPills(f('groups'), markDirty);
+    f('img').onchange = () => {
+      const file = f('img').files[0]; if (!file) return;
+      markDirty(); drafts[id].file = file; drafts[id].preview = URL.createObjectURL(file);
+      const tile = card.querySelector('.imgtile'); tile.querySelector('img')?.remove();
+      tile.insertAdjacentHTML('afterbegin', `<img src="${drafts[id].preview}" alt="">`);
+    };
+    card.querySelector('[data-save]').onclick = async () => {
+      const d = drafts[id] || {};
+      const ok = await savePrize(id, f('name').value, f('quantity').value, f('order').value, d.file, pillValues(f('groups')), (f('kind').querySelector('.on') || {}).dataset?.k);
+      if (ok) { delete drafts[id]; renderPrizes(); }
+    };
+    const del = card.querySelector('[data-delp]'); if (del) del.onclick = () => deletePrize(id);
+    const n = card.querySelector('[data-noimg]'); if (n) n.onclick = () => removeImage(id);
+  });
+}
+const isImagePreview = (s) => /^blob:/.test(String(s || ''));
 async function savePrize(id, name, qty, order, file, groups, kind) {
   const p = prizes.find(x => x.id === id); if (!p) return;
   name = String(name).trim(); qty = parseInt(qty, 10);
@@ -412,8 +481,8 @@ async function savePrize(id, name, qty, order, file, groups, kind) {
     if (!used) upd.kind = kind === 'game' ? 'game' : 'prize';
     if (file) { const data = await resizeImage(file); b.set(doc(db, P('prizeImages'), id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
     b.update(doc(db, P('prizes'), id), upd);
-    await b.commit(); toast('บันทึกรางวัลแล้ว');
-  } catch (e) { showErr(e); }
+    await b.commit(); toast('บันทึกแล้ว'); return true;
+  } catch (e) { showErr(e); return false; }
 }
 async function removeImage(id) {
   try { const b = writeBatch(db); b.delete(doc(db, P('prizeImages'), id)); b.update(doc(db, P('prizes'), id), { hasImage: false, imageVer: Date.now() }); await b.commit(); }
