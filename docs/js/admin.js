@@ -685,6 +685,7 @@ async function addOrg() {
   if (!validOrgId(id)) return toast('รหัสหน่วยงานใช้ a-z, 0-9 และ - เท่านั้น (ไม่เกิน 30 ตัว)');
   if (!name) return toast('กรุณาระบุชื่อหน่วยงาน');
   if (orgList.some(o => o.id === id)) return toast('มีรหัสหน่วยงานนี้แล้ว');
+  if (orgList.some(o => o.name.trim().toLowerCase() === name.toLowerCase())) return toast('มีหน่วยงานชื่อนี้แล้ว (ใช้ชื่อไม่ซ้ำกัน เพื่อไม่ให้ผู้ใช้เลือกผิด)');
   try {
     await saveOrgs([...orgList, { id, name }]);
     // ตั้งค่าเริ่มต้นของหน่วยงานใหม่ (ชื่องาน)

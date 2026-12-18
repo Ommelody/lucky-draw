@@ -76,7 +76,7 @@ export function gate(roles, subtitle, onReady) {
     const who = $('whoami');
     if (who) {
       who.innerHTML = (orgs.length > 1
-        ? `<select id="orgSwitch" title="สลับหน่วยงาน" style="width:auto;padding:6px 10px;margin-right:8px">${orgs.map(o => `<option value="${esc(o.id)}" ${o.id === ORG ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`
+        ? `<select id="orgSwitch" title="สลับหน่วยงาน" style="width:auto;padding:6px 10px;margin-right:8px">${orgs.map(o => `<option value="${esc(o.id)}" ${o.id === ORG ? 'selected' : ''}>${esc(o.name)} (${esc(o.id)})</option>`).join('')}</select>`
         : `<b style="color:var(--gold2)">${esc(orgName(ORG))}</b> • `) + esc(user.email) + ' • ' + esc(role);
       const sw = $('orgSwitch'); if (sw) sw.onchange = () => switchOrg(sw.value);
     }
