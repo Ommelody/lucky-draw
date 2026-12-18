@@ -73,7 +73,7 @@ service cloud.firestore {
       allow list: if isStaff();                 // ดึงรายชื่อทั้งหมดได้เฉพาะเจ้าหน้าที่
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
-        || (isStaff() && onlyChanges(['win']))
+        || (isStaff() && onlyChanges(['win', 'game']))
         || (resource.data.checkedIn != true     // เช็คอินด้วยตนเอง: เปลี่ยนได้แค่ false -> true
             && checkinOpen()
             && onlyChanges(['checkedIn', 'checkedInAt'])
@@ -157,7 +157,7 @@ service cloud.firestore {
         allow list: if oIsStaff();                 // ดึงรายชื่อทั้งหมดได้เฉพาะเจ้าหน้าที่
         allow create, delete: if oIsAdmin();
         allow update: if oIsAdmin()
-          || (oIsStaff() && onlyChanges(['win']))
+          || (oIsStaff() && onlyChanges(['win', 'game']))
           || (resource.data.checkedIn != true     // เช็คอินด้วยตนเอง: เปลี่ยนได้แค่ false -> true
               && oCheckinOpen()
               && onlyChanges(['checkedIn', 'checkedInAt'])

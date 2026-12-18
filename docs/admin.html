@@ -105,21 +105,22 @@
   <section id="tPrizes" class="panel hidden">
     <h2>เพิ่มของรางวัล</h2>
     <div class="row">
-      <div class="field"><label for="nName">ชื่อรางวัล</label><input id="nName"></div>
+      <div class="field" style="max-width:220px"><label for="nKind">ประเภท</label><select id="nKind"><option value="prize">🏆 รางวัล (ยืนยันรับสิทธิ์)</option><option value="game">🎲 เกม (สุ่มผู้เล่น)</option></select></div>
+      <div class="field"><label for="nName">ชื่อรางวัล / ชื่อเกม</label><input id="nName"></div>
       <div class="field" style="max-width:130px;min-width:100px"><label for="nQty">จำนวน</label><input id="nQty" type="number" min="1" value="1"></div>
       <div class="field" style="max-width:130px;min-width:100px"><label for="nOrder">ลำดับ</label><input id="nOrder" type="number" value="1"></div>
       <div class="field"><label for="nImg">รูปรางวัล (ไม่บังคับ)</label><input id="nImg" type="file" accept="image/*"></div>
       <button class="gold" id="addPrize" style="margin-top:26px">เพิ่ม</button>
     </div>
     <label>กลุ่มที่มีสิทธิ์ลุ้น (ไม่เลือก = ทุกกลุ่ม)</label><div id="nGroups" class="chips"></div>
-    <p class="note">ระบบย่อรูปให้อัตโนมัติ • ลำดับน้อยแสดงก่อน • จำนวนต้องไม่น้อยกว่าที่มอบ/รอยืนยันไปแล้ว</p>
+    <p class="note"><b>🎲 เกม</b>: จำนวน = จำนวนผู้เล่นที่ต้องการ สุ่มแล้วผู้ถูกเลือกจะไม่ถูกเลือกในเกมถัดไป ไม่ต้องยืนยันรับสิทธิ์ • <b>🏆 รางวัล</b>: ทุกคน (รวมผู้ที่เคยเล่นเกม) มีสิทธิ์ลุ้น ได้แล้วคัดออกจากรางวัลถัดไป<br>ระบบย่อรูปให้อัตโนมัติ • ลำดับน้อยแสดงก่อน • จำนวนต้องไม่น้อยกว่าที่มอบ/รอยืนยันไปแล้ว</p>
     <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>รูป</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ลำดับ</th><th>สิทธิ์ลุ้น</th><th>สถานะ</th><th>เปลี่ยนรูป</th><th></th></tr></thead><tbody id="prRows"></tbody></table></div>
   </section>
 
   <!-- ผู้ได้รับรางวัล -->
   <section id="tWinners" class="panel hidden">
     <div class="row between"><h2>ผู้ได้รับรางวัล</h2><button class="darkbtn small" id="exportWinners">ส่งออก CSV</button></div>
-    <div class="row"><select id="wFilter" style="max-width:240px"><option value="">ทุกสถานะ</option><option value="claimed">รับสิทธิ์แล้ว</option><option value="pending">รอยืนยัน</option><option value="forfeited">สละสิทธิ์</option><option value="cancelled">ยกเลิกโดย Admin</option></select></div>
+    <div class="row"><select id="wFilter" style="max-width:240px"><option value="">ทุกสถานะ</option><option value="claimed">รับสิทธิ์แล้ว</option><option value="pending">รอยืนยัน</option><option value="forfeited">สละสิทธิ์</option><option value="cancelled">ยกเลิกโดย Admin</option><option value="picked">ถูกเลือกเล่นเกม</option><option value="absent">ไม่อยู่ (เกม)</option></select></div>
     <p class="note">"คืนสิทธิ์" = ยกเลิกผลและให้บุคคลนั้นกลับมามีสิทธิ์ลุ้นอีกครั้ง (คืนจำนวนรางวัลด้วย)</p>
     <div class="tablewrap"><table><thead><tr><th>เวลา</th><th>รางวัล</th><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>สถานะ</th><th></th></tr></thead><tbody id="wRows"></tbody></table></div>
   </section>

@@ -15,8 +15,8 @@ import { PRESETS, DEFAULT_THEME } from './theme.js';
 
 let me = '', settings = { ...DEFAULT_SETTINGS }, people = [], privates = {}, prizes = [], winners = [], roles = [];
 const imgs = {};
-const STATUS_TH = { pending: 'รอยืนยัน', claimed: 'รับสิทธิ์แล้ว', forfeited: 'สละสิทธิ์', cancelled: 'ยกเลิกโดย Admin' };
-const STATUS_CLS = { pending: 'warn', claimed: 'ok', forfeited: 'bad', cancelled: '' };
+const STATUS_TH = { pending: 'รอยืนยัน', claimed: 'รับสิทธิ์แล้ว', forfeited: 'สละสิทธิ์', cancelled: 'ยกเลิกโดย Admin', picked: 'ถูกเลือกเล่นเกม', absent: 'ไม่อยู่ (สุ่มแทน)' };
+const STATUS_CLS = { pending: 'warn', claimed: 'ok', forfeited: 'bad', cancelled: '', picked: 'ok', absent: 'bad' };
 
 liveTheme('admin');
 gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email, isSuper, orgs }) => {
@@ -315,7 +315,7 @@ function renderPeople() {
     + (dirty ? ` • <b class="bad">พบรหัสที่มีอักขระซ่อน ${dirty} รายการ (ค้นจากมือถือไม่เจอ) ซ่อมได้ที่แท็บ "ล้างข้อมูล" > ซ่อมรหัส</b>` : '');
   $('pRows').innerHTML = shown.map(p => {
     const w = p.win;
-    const win = w ? `<span class="status ${STATUS_CLS[w.status] || ''}">${esc(w.prizeName)} • ${STATUS_TH[w.status] || esc(w.status)}</span>` : '<span class="note">-</span>';
+    const win = (p.game ? `<span class="gtag">🎲 ${esc(p.game.itemName)}</span> ` : '') + (w ? `<span class="status ${STATUS_CLS[w.status] || ''}">${esc(w.prizeName)} • ${STATUS_TH[w.status] || esc(w.status)}</span>` : (p.game ? '' : '<span class="note">-</span>'));
     return `<tr><td>${esc(p.code)}</td><td>${esc(p.name)}<br><span class="note">${esc(p.department || '')}</span></td>
       <td><select data-grp="${esc(p.code)}" style="min-width:120px;padding:6px">${groupOptions(p.group)}</select></td>
       <td>${esc((privates[p.code] || {}).phone || '')}</td><td>${esc(p.note || '')}</td>
@@ -356,7 +356,8 @@ async function addPrize() {
     const data = file ? await resizeImage(file) : '';
     const b = writeBatch(db);
     const groups = [...$('nGroups').querySelectorAll('input:checked')].map(x => x.value);
-    b.set(doc(db, P('prizes'), id), { name, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
+    const kind = $('nKind').value === 'game' ? 'game' : 'prize';
+    b.set(doc(db, P('prizes'), id), { name, kind, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
     if (data) b.set(doc(db, P('prizeImages'), id), { data });
     await b.commit();
     $('nName').value = ''; $('nQty').value = 1; $('nOrder').value = order + 1; $('nImg').value = '';
@@ -383,23 +384,23 @@ function renderPrizes() {
     const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0);
     return `<tr data-id="${esc(p.id)}">
       <td>${isImageData(src) ? `<img class="thumb" src="${src}" alt="">` : '<div class="thumb"></div>'}</td>
-      <td><input data-f="name" value="${esc(p.name)}"></td>
+      <td><input data-f="name" value="${esc(p.name)}"><select data-f="kind" style="margin-top:4px;padding:6px" ${used ? 'disabled title="มีผลการสุ่มแล้ว เปลี่ยนประเภทไม่ได้"' : ''}><option value="prize">🏆 รางวัล</option><option value="game" ${p.kind === 'game' ? 'selected' : ''}>🎲 เกม (สุ่มผู้เล่น)</option></select></td>
       <td style="width:95px"><input data-f="quantity" type="number" min="${Math.max(1, used)}" value="${p.quantity || 1}"></td>
       <td style="width:85px"><input data-f="order" type="number" value="${p.order || 0}"></td>
       <td class="chips" style="min-width:170px">${groupChecks(p.groups || [])}</td>
-      <td class="note">รับแล้ว ${p.claimed || 0}<br>รอยืนยัน ${p.pending || 0}</td>
+      <td class="note">${p.kind === 'game' ? `เลือกแล้ว ${p.claimed || 0}` : `รับแล้ว ${p.claimed || 0}<br>รอยืนยัน ${p.pending || 0}`}</td>
       <td style="min-width:170px"><input data-f="img" type="file" accept="image/*">${p.hasImage ? '<button class="darkbtn small" data-noimg style="margin-top:4px">ลบรูป</button>' : ''}</td>
       <td class="row" style="flex-wrap:nowrap"><button class="gold small" data-save>บันทึก</button><button class="danger small" data-delp ${used ? 'disabled title="มีผู้ได้รับแล้ว"' : ''}>ลบ</button></td></tr>`;
   }).join('') || '<tr><td colspan="8" class="muted">ยังไม่มีรางวัล</td></tr>';
   $('nGroups').innerHTML = groupChecks([...$('nGroups').querySelectorAll('input:checked')].map(x => x.value)) || '<span class="note">ยังไม่มีกลุ่ม (ทุกคนมีสิทธิ์)</span>';
   $('prRows').querySelectorAll('tr[data-id]').forEach(tr => {
     const id = tr.dataset.id, f = (n) => tr.querySelector(`[data-f="${n}"]`);
-    tr.querySelector('[data-save]').onclick = () => savePrize(id, f('name').value, f('quantity').value, f('order').value, f('img').files[0], [...tr.querySelectorAll('.chips input:checked')].map(x => x.value));
+    tr.querySelector('[data-save]').onclick = () => savePrize(id, f('name').value, f('quantity').value, f('order').value, f('img').files[0], [...tr.querySelectorAll('.chips input:checked')].map(x => x.value), f('kind').value);
     const d = tr.querySelector('[data-delp]'); if (d) d.onclick = () => deletePrize(id);
     const n = tr.querySelector('[data-noimg]'); if (n) n.onclick = () => removeImage(id);
   });
 }
-async function savePrize(id, name, qty, order, file, groups) {
+async function savePrize(id, name, qty, order, file, groups, kind) {
   const p = prizes.find(x => x.id === id); if (!p) return;
   name = String(name).trim(); qty = parseInt(qty, 10);
   const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0);
@@ -408,6 +409,7 @@ async function savePrize(id, name, qty, order, file, groups) {
   try {
     const b = writeBatch(db);
     const upd = { name, quantity: qty, order: Number(order) || 0, groups: groups || [] };
+    if (!used) upd.kind = kind === 'game' ? 'game' : 'prize';
     if (file) { const data = await resizeImage(file); b.set(doc(db, P('prizeImages'), id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
     b.update(doc(db, P('prizes'), id), upd);
     await b.commit(); toast('บันทึกรางวัลแล้ว');
@@ -428,10 +430,10 @@ async function deletePrize(id) {
 function renderWinners() {
   const f = $('wFilter').value;
   const list = winners.filter(w => !f || w.status === f);
-  $('wRows').innerHTML = list.map(w => `<tr><td class="note">${esc(fmtTime(w.drawnAt))}</td><td>${esc(w.prizeName)}</td><td>${esc(w.code)}</td>
+  $('wRows').innerHTML = list.map(w => `<tr><td class="note">${esc(fmtTime(w.drawnAt))}</td><td>${w.type === 'game' ? '🎲 ' : ''}${esc(w.prizeName)}</td><td>${esc(w.code)}</td>
     <td>${esc(w.name)}<br><span class="note">${esc(w.department || '')}</span></td>
     <td><span class="status ${STATUS_CLS[w.status] || ''}">${STATUS_TH[w.status] || esc(w.status)}</span>${w.decidedBy ? `<br><span class="note">${esc(w.decidedBy)}</span>` : ''}</td>
-    <td>${w.status !== 'cancelled' ? `<button class="darkbtn small" data-restore="${esc(w.id)}">คืนสิทธิ์</button>` : ''}</td></tr>`).join('')
+    <td>${w.status !== 'cancelled' ? `<button class="darkbtn small" data-restore="${esc(w.id)}">${w.type === 'game' ? 'ยกเลิก (ให้สุ่มเกมได้อีก)' : 'คืนสิทธิ์'}</button>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">ยังไม่มีผลการจับรางวัล</td></tr>';
   $('wRows').querySelectorAll('[data-restore]').forEach(b => b.onclick = () => restoreWinner(b.dataset.restore));
 }
@@ -446,9 +448,11 @@ async function restoreWinner(id) {
       const pr = doc(db, P('prizes'), d.prizeId), pe = doc(db, P('people'), d.code), sr = doc(db, P('stage'), 'current');
       const ps = await tx.get(pr), pes = await tx.get(pe), st = await tx.get(sr);
       tx.update(wr, { status: 'cancelled', decidedAt: serverTimestamp(), decidedBy: me });
-      if (pes.exists() && pes.data().win && pes.data().win.roundId === d.roundId) tx.update(pe, { win: null });
+      if (d.type === 'game') { if (pes.exists() && pes.data().game && pes.data().game.roundId === d.roundId) tx.update(pe, { game: null }); }
+      else if (pes.exists() && pes.data().win && pes.data().win.roundId === d.roundId) tx.update(pe, { win: null });
       if (ps.exists()) {
         const pd = ps.data();
+        if (d.status === 'picked') tx.update(pr, { claimed: Math.max(0, (Number(pd.claimed) || 0) - 1) });
         if (d.status === 'pending') tx.update(pr, { pending: Math.max(0, (Number(pd.pending) || 0) - 1) });
         if (d.status === 'claimed') tx.update(pr, { claimed: Math.max(0, (Number(pd.claimed) || 0) - 1) });
       }
@@ -461,9 +465,9 @@ async function restoreWinner(id) {
 }
 async function exportWinners() {
   await Promise.all([ensureWinners(), ensurePeople()]);
-  const rows = [['drawn_at', 'prize', 'employee_code', 'full_name', 'department', 'phone', 'status', 'decided_at', 'decided_by']];
+  const rows = [['drawn_at', 'type', 'prize', 'employee_code', 'full_name', 'department', 'phone', 'status', 'decided_at', 'decided_by']];
   winners.filter(w => !$('wFilter').value || w.status === $('wFilter').value)
-    .forEach(w => rows.push([fmtTime(w.drawnAt), w.prizeName, w.code, w.name, w.department, (privates[w.code] || {}).phone || '', STATUS_TH[w.status] || w.status, fmtTime(w.decidedAt), w.decidedBy || '']));
+    .forEach(w => rows.push([fmtTime(w.drawnAt), w.type === 'game' ? 'game' : 'prize', w.prizeName, w.code, w.name, w.department, (privates[w.code] || {}).phone || '', STATUS_TH[w.status] || w.status, fmtTime(w.decidedAt), w.decidedBy || '']));
   download('winners.csv', toCsv(rows));
 }
 
@@ -515,7 +519,7 @@ async function resetDraws() {
     const ws = await getDocs(collection(db, P('winners')));
     const ops = [];
     ws.docs.forEach(d => ops.push(b => b.delete(d.ref)));
-    people.filter(p => p.win).forEach(p => ops.push(b => b.update(doc(db, P('people'), p.code), { win: null })));
+    people.filter(p => p.win || p.game).forEach(p => ops.push(b => b.update(doc(db, P('people'), p.code), { win: null, game: null })));
     prizes.forEach(p => ops.push(b => b.update(doc(db, P('prizes'), p.id), { claimed: 0, pending: 0 })));
     ops.push(b => b.set(doc(db, P('stage'), 'current'), { phase: 'idle', updatedAt: serverTimestamp(), by: me }));
     await commitChunks(ops);
@@ -595,10 +599,10 @@ function screenName(d) {
   return ({ idle: 'หน้าต้อนรับ', checkin: 'QR เช็คอิน', summary: 'สรุปผู้ได้รับรางวัล', ready: 'รางวัล ' + (d.prizeName || ''), spinning: 'กำลังหมุน ' + (d.prizeName || ''), revealed: 'ผลรางวัล ' + (d.prizeName || '') })[d.phase || 'idle'] || 'หน้าต้อนรับ';
 }
 function renderScreenPrizes() {
-  $('screenPrizes').innerHTML = prizes.map(p => `<button class="darkbtn" data-sp="${esc(p.id)}">${esc(p.name)}<br><span class="note">${p.claimed || 0}/${p.quantity || 0} • ${esc(groupLabel(p, settings))}</span></button>`).join('') || '<p class="muted">ยังไม่มีรางวัล</p>';
+  $('screenPrizes').innerHTML = prizes.map(p => `<button class="darkbtn" data-sp="${esc(p.id)}">${p.kind === 'game' ? '🎲 ' : ''}${esc(p.name)}<br><span class="note">${p.claimed || 0}/${p.quantity || 0} • ${esc(groupLabel(p, settings))}</span></button>`).join('') || '<p class="muted">ยังไม่มีรางวัล</p>';
   $('screenPrizes').querySelectorAll('[data-sp]').forEach(b => b.onclick = () => {
     const p = prizes.find(x => x.id === b.dataset.sp); if (!p) return;
-    setDoc(doc(db, P('stage'), 'current'), { phase: 'ready', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
+    setDoc(doc(db, P('stage'), 'current'), { phase: 'ready', kind: p.kind === 'game' ? 'game' : 'prize', prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
       roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).then(() => toast('จอแสดง: ' + p.name)).catch(showErr);
   });
 }
@@ -607,7 +611,7 @@ async function setScreen(phase) {
   const data = { phase, updatedAt: serverTimestamp(), by: me };
   if (phase === 'summary') {
     const inc = $('sumPending').checked ? ['claimed', 'pending'] : ['claimed'];
-    data.summary = prizes.map(p => ({
+    data.summary = prizes.filter(p => p.kind !== 'game').map(p => ({
       prize: p.name,
       names: winners.filter(w => w.prizeId === p.id && inc.includes(w.status)).map(w => ({ name: w.name, department: w.department || '' }))
     })).filter(b => b.names.length);

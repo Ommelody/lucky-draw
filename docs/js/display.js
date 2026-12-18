@@ -63,7 +63,7 @@ function handle(s) {
 
   if (s.phase === 'ready') {
     stopRoll(); view = { mode: 'ready', roundId: null, pending: null };
-    $('vPrize').className = 'vprize big'; $('pLabel').textContent = 'รางวัลถัดไป';
+    $('vPrize').className = 'vprize big'; $('pLabel').textContent = s.kind === 'game' ? '🎲 เกมถัดไป' : 'รางวัลถัดไป';
     $('wGrid').classList.add('hidden'); $('vPrev').classList.add('hidden'); $('vClaim').classList.add('hidden');
     return;
   }
@@ -84,7 +84,7 @@ function handle(s) {
 let qrMade = false;
 function updateClaimQr() {
   const box = $('vClaim');
-  const show = claimMode === 'self' && view.mode === 'revealed' && lastStage && (lastStage.winners || []).some(w => !w.status || w.status === 'pending');
+  const show = claimMode === 'self' && view.mode === 'revealed' && lastStage && lastStage.kind !== 'game' && (lastStage.winners || []).some(w => !w.status || w.status === 'pending');
   if (show && !qrMade && window.qrcode) {
     const q = window.qrcode(0, 'M'); q.addData(withOrg(location.href.replace(/[^/]*([?#].*)?$/, '') + 'result.html')); q.make();
     $('claimQr').src = q.createDataURL(8, 2); qrMade = true;
@@ -98,7 +98,7 @@ function watchPrize(id) {
   if (!id) return;
   prizeUnsub = onSnapshot(doc(db, P('prizes'), id), s => {
     const d = s.data() || {};
-    $('pMeta').textContent = `จำนวน ${d.quantity || 0} รางวัล` + (d.claimed ? ` • มอบแล้ว ${d.claimed}` : '') + (lastStage && lastStage.groupNames && lastStage.groupNames !== 'ทุกกลุ่ม' ? ` • สิทธิ์ลุ้น: ${lastStage.groupNames}` : '');
+    $('pMeta').textContent = (d.kind === 'game' ? `ผู้เล่น ${d.quantity || 0} คน` + (d.claimed ? ` • เลือกแล้ว ${d.claimed}` : '') : `จำนวน ${d.quantity || 0} รางวัล` + (d.claimed ? ` • มอบแล้ว ${d.claimed}` : '')) + (lastStage && lastStage.groupNames && lastStage.groupNames !== 'ทุกกลุ่ม' ? ` • สิทธิ์ลุ้น: ${lastStage.groupNames}` : '');
   }, () => {});
 }
 
@@ -131,7 +131,7 @@ function startRoll(s) {
   const g = $('wGrid');
   g.className = 'wgrid rolling';
   g.innerHTML = Array.from({ length: n }, () => '<div class="wcard"><div class="wname">...</div><div class="wdept">&nbsp;</div></div>').join('');
-  $('pLabel').textContent = 'กำลังหมุน...';
+  $('pLabel').textContent = s.kind === 'game' ? 'กำลังสุ่มผู้เล่น...' : 'กำลังหมุน...';
   $('vPrev').classList.add('hidden');
   rollStart = Date.now();
   const names = g.querySelectorAll('.wname');
@@ -164,15 +164,17 @@ function renderWinners(s, fx) {
   const g = $('wGrid');
   g.className = 'wgrid' + (fx ? ' reveal' : '');
   g.innerHTML = list.map(w => {
-    const st = w.status === 'claimed' ? 'claimed' : w.status === 'forfeited' ? 'forfeited' : '';
-    const badge = st === 'claimed' ? '✓ รับรางวัลแล้ว' : st === 'forfeited' ? 'สละสิทธิ์' : '';
+    const st = w.status === 'claimed' ? 'claimed' : (w.status === 'forfeited' || w.status === 'absent') ? 'forfeited' : '';
+    const badge = st === 'claimed' ? '✓ รับรางวัลแล้ว' : w.status === 'absent' ? 'ไม่อยู่' : st === 'forfeited' ? 'สละสิทธิ์' : '';
     return `<div class="wcard ${st}"><div class="wname">${esc(w.name)}</div><div class="wdept">${esc(w.department || '')}</div>
       <div class="wcode">${esc(w.code)}</div>${badge ? `<div class="wbadge">${badge}</div>` : ''}</div>`;
   }).join('');
-  $('pLabel').textContent = list.length > 1 ? `ขอแสดงความยินดีกับผู้โชคดีทั้ง ${list.length} ท่าน` : 'ขอแสดงความยินดี';
+  $('pLabel').textContent = s.kind === 'game'
+    ? (list.length > 1 ? `🎲 ขอเชิญผู้เล่นทั้ง ${list.length} ท่าน` : '🎲 ขอเชิญผู้เล่น')
+    : (list.length > 1 ? `ขอแสดงความยินดีกับผู้โชคดีทั้ง ${list.length} ท่าน` : 'ขอแสดงความยินดี');
   const prev = (s.prevNames || []).filter(Boolean);
   $('vPrev').classList.toggle('hidden', !prev.length);
-  $('vPrev').textContent = prev.length ? 'ผู้ได้รับรางวัลนี้ก่อนหน้า: ' + prev.join(' • ') : '';
+  $('vPrev').textContent = prev.length ? (s.kind === 'game' ? 'ผู้เล่นที่เลือกไปก่อนหน้า: ' : 'ผู้ได้รับรางวัลนี้ก่อนหน้า: ') + prev.join(' • ') : '';
   if (fx) confetti($('confetti'));
   updateClaimQr();
 }
