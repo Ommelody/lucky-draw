@@ -45,7 +45,12 @@ export function maskPhone(p) {
 }
 /** รหัสพนักงานใช้เป็น document id: ห้ามมีช่องว่างหรือ / */
 export function validCode(c) { return /^[^\s/]{1,64}$/.test(c) && c !== '.' && c !== '..' && !/^__.*__$/.test(c); }
-export const normCode = (c) => String(c ?? '').trim();
+/** ทำรหัสให้สะอาด: ตัดอักขระที่มองไม่เห็น (zero-width, BOM, NBSP, ช่องว่าง), แปลงเลขไทย/เลขเต็มความกว้างเป็นเลขอารบิก
+ *  ใช้ทั้งตอนนำเข้าและตอนค้นหา จึงตรงกันเสมอไม่ว่าจะพิมพ์จากมือถือหรือคัดลอกจาก Excel */
+export const normCode = (c) => String(c ?? '')
+  .normalize('NFKC')
+  .replace(/[\u0E50-\u0E59]/g, d => String(d.charCodeAt(0) - 0x0E50))
+  .replace(/[\s\u00A0\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '');
 
 /** สุ่มแบบเข้ารหัส (crypto) ไม่ลำเอียง */
 export function randInt(n) {

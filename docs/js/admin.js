@@ -69,6 +69,7 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('resetDraws').onclick = resetDraws;
   $('resetCheckins').onclick = resetCheckins;
   $('deletePeople').onclick = deleteAllPeople;
+  $('fixCodes').onclick = fixCodes;
   renderLinks();
 });
 
@@ -189,6 +190,10 @@ let imp = null;   // { all, ix, fileName, newGroupNames }
 async function previewCsv() {
   const f = $('csvFile').files[0]; if (!f) return;
   await ensurePeople();                          // ต้องรู้รายชื่อเดิมเพื่อเทียบ
+  if (people.some(p => normCode(p.code) !== p.code)) {
+    $('csvFile').value = '';
+    return toast('พบรหัสเดิมที่มีอักขระซ่อน กรุณากด "ตรวจและซ่อมรหัส" ที่แท็บ ล้างข้อมูล ก่อนนำเข้า (กันรายชื่อซ้ำ)');
+  }
   let rows;
   try { rows = parseCsv(await f.text()); } catch (e) { return toast('อ่านไฟล์ไม่ได้'); }
   $('csvFile').value = '';                       // เลือกไฟล์เดิมซ้ำได้
@@ -305,7 +310,9 @@ function filteredPeople() {
 }
 function renderPeople() {
   const list = filteredPeople(), shown = list.slice(0, 300);
-  $('pInfo').textContent = `แสดง ${shown.length} จาก ${list.length} รายชื่อ` + (list.length > 300 ? ' (ค้นหาเพื่อกรอง)' : '');
+  const dirty = people.filter(p => normCode(p.code) !== p.code).length;
+  $('pInfo').innerHTML = esc(`แสดง ${shown.length} จาก ${list.length} รายชื่อ` + (list.length > 300 ? ' (ค้นหาเพื่อกรอง)' : ''))
+    + (dirty ? ` • <b class="bad">พบรหัสที่มีอักขระซ่อน ${dirty} รายการ (ค้นจากมือถือไม่เจอ) ซ่อมได้ที่แท็บ "ล้างข้อมูล" > ซ่อมรหัส</b>` : '');
   $('pRows').innerHTML = shown.map(p => {
     const w = p.win;
     const win = w ? `<span class="status ${STATUS_CLS[w.status] || ''}">${esc(w.prizeName)} • ${STATUS_TH[w.status] || esc(w.status)}</span>` : '<span class="note">-</span>';
@@ -699,4 +706,35 @@ async function renameOrg(id) {
   const name = (prompt('ชื่อหน่วยงาน', o.name) || '').trim();
   if (!name || name === o.name) return;
   try { await saveOrgs(orgList.map(x => x.id === id ? { ...x, name } : x)); toast('แก้ชื่อแล้ว'); } catch (e) { showErr(e); }
+}
+
+/* ---------------- ซ่อมรหัสที่มีอักขระซ่อน ---------------- */
+async function fixCodes() {
+  await ensurePeople();
+  const dirty = people.filter(p => normCode(p.code) !== p.code);
+  if (!dirty.length) { $('fixMsg').textContent = 'ไม่พบรหัสที่มีอักขระซ่อน ✓'; return; }
+  const ids = new Set(people.map(p => p.code));
+  const ok = [], skipped = [];
+  dirty.forEach(p => {
+    const clean = normCode(p.code);
+    if (!clean || !validCode(clean)) skipped.push(`${JSON.stringify(p.code)} (รหัสว่าง/ไม่ถูกต้อง)`);
+    else if (ids.has(clean)) skipped.push(`${clean} (มีรหัสที่สะอาดอยู่แล้ว ซ้ำกัน)`);
+    else if (p.win && p.win.status !== 'cancelled') skipped.push(`${clean} (มีผลรางวัลอยู่ ให้คืนสิทธิ์ก่อน)`);
+    else { ok.push({ p, clean }); ids.add(clean); }
+  });
+  if (!ok.length) { $('fixMsg').textContent = 'ซ่อมไม่ได้: ' + skipped.join(', '); return; }
+  if (!confirm(`ซ่อมรหัส ${ok.length} รายการ?\n` + ok.slice(0, 10).map(x => `${x.p.name}: ${x.clean}`).join('\n') + (ok.length > 10 ? '\n...' : ''))) return;
+  try {
+    const ops = [];
+    ok.forEach(({ p, clean }) => {
+      const { code, ...data } = p;
+      ops.push(b => b.set(doc(db, P('people'), clean), { ...data, win: null, updatedAt: serverTimestamp() }));
+      ops.push(b => b.set(doc(db, P('people_private'), clean), privates[p.code] || { phone: '' }));
+      ops.push(b => b.delete(doc(db, P('people'), p.code)));
+      ops.push(b => b.delete(doc(db, P('people_private'), p.code)));
+    });
+    await commitChunks(ops);
+    $('fixMsg').textContent = `ซ่อมแล้ว ${ok.length} รายการ` + (skipped.length ? ` • ข้าม: ${skipped.join(', ')}` : '');
+    toast('ซ่อมรหัสเรียบร้อย');
+  } catch (e) { showErr(e); }
 }
