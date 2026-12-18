@@ -1,5 +1,6 @@
 /* ตรวจสอบผลรางวัลด้วยรหัสพนักงาน (Firestore REST: ค้นหาเร็ว) */
 import { restConfigured, restGet, restSelfClaim } from './rest.js';
+import { setupOrg, orgName, orgs } from './public-org.js';
 import { initTheme, restTheme } from './rest-theme.js';
 import { $, esc, toast, errMsg, normCode, validCode, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
 
@@ -14,6 +15,7 @@ if (!restConfigured) {
     $('evName').textContent = settings.eventName;
     restTheme(settings, 'result');
   }).catch(() => {});
+  setupOrg('form');
   $('form').onsubmit = (e) => { e.preventDefault(); check($('code').value); };
   const q = new URLSearchParams(location.search).get('code');
   if (q) { $('code').value = q; check(q); }
@@ -64,7 +66,7 @@ async function check(raw) {
     const selfMode = settings.claimMode === 'self';
     if (!settings.resultsOpen && !selfMode) { out.innerHTML = closedMsg(); return; }
     const p = await restGet('people/' + code);
-    if (!p) { out.innerHTML = box(`<p class="bad" style="font-size:18px">ไม่พบรหัสพนักงาน ${esc(code)}</p>`); return; }
+    if (!p) { out.innerHTML = box(`<p class="bad" style="font-size:18px">ไม่พบรหัสพนักงาน ${esc(code)}${orgs.length > 1 ? ' ในหน่วยงาน ' + esc(orgName()) : ''}</p>${orgs.length > 1 ? '<p class="note">ตรวจสอบหน่วยงานด้านบนว่าถูกต้อง</p>' : ''}`); return; }
     const w = p.win;
     // โหมดกดยืนยันเอง: ผู้ที่ "รอยืนยัน" เห็นรางวัลและปุ่มยืนยันได้ แม้ยังไม่เปิดตรวจผล
     if (w && w.status === 'pending' && selfMode) { await renderSelfClaim(code, p, w); return; }

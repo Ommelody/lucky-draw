@@ -5,6 +5,9 @@
 export const MAIN = 'main';
 export const validOrgId = (s) => /^[a-z0-9][a-z0-9-]{0,29}$/.test(String(s || ''));
 
+/** ลิงก์ที่เปิดระบุหน่วยงานมาเองหรือไม่ (ถ้าไม่ หน้าสาธารณะจะให้เลือกก่อน) */
+export const ORG_EXPLICIT = validOrgId(new URLSearchParams(location.search).get('org'));
+
 function pick() {
   const u = new URLSearchParams(location.search).get('org');
   if (validOrgId(u)) { try { localStorage.setItem('ld_org', u); } catch (e) { /* ignore */ } return u; }

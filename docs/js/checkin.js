@@ -2,6 +2,7 @@
  * ระบบดึงชื่อ หน่วยงาน เบอร์โทร (ปิดบัง) และหมายเหตุมาให้ตรวจสอบก่อนกดยืนยัน
  * ใช้ Firestore REST (คำขอเดียว) เพื่อให้ค้นหาเร็ว */
 import { restConfigured, restGet, restCheckin } from './rest.js';
+import { setupOrg, orgName, orgs } from './public-org.js';
 import { initTheme, restTheme } from './rest-theme.js';
 import { $, esc, toast, errMsg, fmtTime, normCode, validCode, DEFAULT_SETTINGS } from './ui.js';
 
@@ -12,6 +13,7 @@ if (!restConfigured) {
   document.body.insertAdjacentHTML('afterbegin', '<div class="cfgwarn">ยังไม่ได้ตั้งค่า Firebase ในไฟล์ docs/js/firebase-config.js</div>');
 } else {
   loadSettings();
+  setupOrg('form');
   $('form').onsubmit = (e) => { e.preventDefault(); lookup($('code').value); };
   $('scanBtn').onclick = toggleScan;
   const q = new URLSearchParams(location.search).get('code');
@@ -45,7 +47,7 @@ async function lookup(raw) {
   try {
     const p = await restGet('people/' + code);
     current = p ? { code, ...p } : null;
-    if (!current) $('result').innerHTML = msgCard('ไม่พบรหัสพนักงาน ' + esc(code) + '<br><span class="note">กรุณาตรวจสอบรหัส หรือติดต่อเจ้าหน้าที่</span>', 'bad');
+    if (!current) $('result').innerHTML = msgCard('ไม่พบรหัสพนักงาน ' + esc(code) + (orgs.length > 1 ? ' ในหน่วยงาน ' + esc(orgName()) : '') + '<br><span class="note">กรุณาตรวจสอบรหัส' + (orgs.length > 1 ? ' และหน่วยงานด้านบน' : '') + ' หรือติดต่อเจ้าหน้าที่</span>', 'bad');
     else render();
   } catch (e) {
     $('result').innerHTML = msgCard(esc(errMsg(e)), 'bad');
