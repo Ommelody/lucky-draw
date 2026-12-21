@@ -55,6 +55,7 @@ const presetFile = (bd) => (bd && bd.preset && PRESETS[bd.preset] && PRESETS[bd.
 
 /** ใช้ค่าที่จำไว้ทันทีตอนเปิดหน้า */
 export function initTheme(page) {
+  document.body.dataset.page = page;            // ให้ CSS จัดวางต่างกันตามหน้า (จอ Display / หน้าสาธารณะ)
   const c = load('ld_theme');
   if (!c) return;
   setColors(c.theme);
@@ -66,6 +67,7 @@ export function initTheme(page) {
 
 /** ใช้ค่าจาก settings ล่าสุด  fetchBackdrop = async () => dataURL */
 export async function applyTheme(settings, page, fetchBackdrop) {
+  document.body.dataset.page = page;
   const theme = settings.theme || {}, bd = settings.backdrop || {};
   setColors(theme);
   store('ld_theme', { theme, backdrop: bd });

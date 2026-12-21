@@ -200,3 +200,14 @@ body.bd-banner.has-backdrop .welcome{padding:2.6vw 3vw}
 body.bd-banner.has-backdrop .welcome .title{font-size:clamp(40px,6vw,96px)}
 body.bd-banner.has-backdrop .vprize.big .pimg{max-height:30vh}
 body.bd-banner.has-backdrop .bigqr img{width:min(36vh,34vw);height:min(36vh,34vw)}
+
+/* ภาพที่มีป้ายชื่องานในตัว บนหน้าอื่นที่ไม่ใช่จอ Display (หน้าแรก / เช็คอิน / ตรวจผล):
+   แสดงภาพเป็นแถบหัวด้านบนแล้วจางลง เนื้อหาอยู่บนพื้นเรียบด้านล่าง ไม่ทับป้าย */
+body.bd-banner.has-backdrop:not([data-page="display"]){
+  background-image:radial-gradient(circle at 50% 0,var(--glow) 0,var(--panel2) 42%,var(--bg) 100%)}
+body.bd-banner.has-backdrop:not([data-page="display"])::before{content:"";display:block;width:100%;aspect-ratio:16/7;max-height:44vh;
+  background:var(--backdrop) center top/cover no-repeat;
+  -webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+body.bd-banner.has-backdrop:not([data-page="display"]) .wrap{margin-top:-3vh;position:relative}
+body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{display:none}
+@media(max-width:600px){body.bd-banner.has-backdrop:not([data-page="display"])::before{aspect-ratio:4/3;background-size:auto 100%;background-position:42% top}}
