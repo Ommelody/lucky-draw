@@ -182,3 +182,21 @@ body.modal-open{overflow:hidden}
 .iconbtn{background:transparent;border:1px solid var(--line);color:var(--muted);padding:7px 10px;border-radius:9px;font-size:13px}
 .iconbtn:hover{color:var(--red);border-color:var(--red)}
 @media(max-width:560px){.prgrid{grid-template-columns:1fr}.pcard{grid-template-columns:84px 1fr}.imgtile{width:84px;height:84px}}
+
+/* ภาพพื้นหลังที่มีป้ายชื่องานด้านบนในตัว (เช่น TU Dentistry Happy New Year 2027) */
+body.bd-banner.has-backdrop .screen{justify-content:flex-start;padding-top:45.5vh}
+body.bd-banner.has-backdrop .vprize.compact .pname{font-size:clamp(22px,2.6vw,46px)}
+body.bd-banner.has-backdrop .vprize.compact .plabel{font-size:clamp(14px,1.4vw,24px)}
+body.bd-banner.has-backdrop .wgrid{margin-top:1.2vw}
+body.bd-banner.has-backdrop .wcard{padding:1vw .8vw}
+body.bd-banner.has-backdrop .welcome{width:min(1000px,56vw)}
+body.bd-banner.has-backdrop .vprize,body.bd-banner.has-backdrop #vCheckin,body.bd-banner.has-backdrop #vSummary{width:min(1300px,66vw);padding:1.4vw 2vw 1.8vw;border-radius:24px;
+  background:color-mix(in srgb,var(--panel) 84%,transparent);border:1px solid var(--line);box-shadow:0 20px 60px #0007;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+body.bd-banner.has-backdrop .vprize .wcard{background:color-mix(in srgb,var(--bg) 70%,var(--panel))}
+body.bd-banner.has-backdrop .screen>.brand:first-child,body.bd-banner.has-backdrop #evName{display:none}
+body.bd-banner.has-backdrop .screen>.brand:last-child{display:none}
+body.bd-banner.has-backdrop .welcome{padding:2.6vw 3vw}
+body.bd-banner.has-backdrop .welcome .title{font-size:clamp(40px,6vw,96px)}
+body.bd-banner.has-backdrop .vprize.big .pimg{max-height:30vh}
+body.bd-banner.has-backdrop .bigqr img{width:min(36vh,34vw);height:min(36vh,34vw)}

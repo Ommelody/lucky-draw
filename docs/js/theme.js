@@ -4,6 +4,8 @@ export const PRESETS = {
   golden:  { name: 'Golden Night (ค่าเริ่มต้น)', clearBackdrop: true, colors: { accent: '#d9b45b', accentLight: '#f3dc9a', bg: '#090909', panel: '#17130d', text: '#fffaf0' } },
   thamc:   { name: 'THAMC Classic Siam (ลายไทยแดงทอง)', colors: { accent: '#e0b544', accentLight: '#ffe08a', bg: '#1a0506', panel: '#2b0b0d', text: '#fff7ea' },
              backdrop: { file: 'assets/backdrops/thamc.jpg', dim: 0.1 } },
+  tudentny: { name: 'TU Dentistry Happy New Year 2027 (เวทีไฟ)', colors: { accent: '#f7c948', accentLight: '#ffe58a', bg: '#1b0a3d', panel: '#2a1159', text: '#fffaff' },
+             backdrop: { file: 'assets/backdrops/tudent-ny2027.jpg', dim: 0, bodyClass: 'bd-banner' } },   // ภาพมีป้ายชื่องานด้านบน: จอ Display ซ่อนหัวข้อซ้ำและวางเนื้อหาบนเวที
   tudentzoo: { name: 'TU Dentistry Zoo Party (ม่วงสวนสัตว์)', colors: { accent: '#f5c542', accentLight: '#ffe27a', bg: '#12062a', panel: '#25104e', text: '#fff8ff' },
              backdrop: { file: 'assets/backdrops/tudent-zoo.jpg', dim: 0.1 } },
   royal:   { name: 'Royal Blue',  colors: { accent: '#5b8fd9', accentLight: '#b9d3fa', bg: '#070a12', panel: '#0f1726', text: '#f2f6ff' } },
@@ -29,12 +31,19 @@ export function setColors(theme) {
   for (const k in VARS) s.setProperty(VARS[k], isHex(t[k]) ? t[k] : DEFAULT_THEME[k]);
 }
 
-function showBackdrop(data, dim) {
+function showBackdrop(data, dim, cls) {
+  setBodyClass(cls);
   document.body.style.setProperty('--backdrop', `url("${data}")`);
   document.body.style.setProperty('--dim', String(Math.min(0.9, Math.max(0, Number(dim) || 0))));
   document.body.classList.add('has-backdrop');
 }
-function hideBackdrop() { document.body.classList.remove('has-backdrop'); }
+function hideBackdrop() { document.body.classList.remove('has-backdrop'); setBodyClass(''); }
+/** คลาสจัดวางเฉพาะภาพ (เช่น ภาพที่มีป้ายชื่องานในตัว) */
+function setBodyClass(cls) {
+  [...document.body.classList].filter(c => c.startsWith('bd-')).forEach(c => document.body.classList.remove(c));
+  if (cls) document.body.classList.add(cls);
+}
+const presetClass = (bd) => (bd && bd.preset && PRESETS[bd.preset] && PRESETS[bd.preset].backdrop && PRESETS[bd.preset].backdrop.bodyClass) || '';
 
 const STAFF_PAGES = ['admin', 'draw', 'desk'];
 // ภาพของธีมสำเร็จรูปมีกรอบลายเต็มจอ: ใช้กับจอ Display และหน้าสาธารณะ ส่วนหน้าเจ้าหน้าที่ใช้แค่ชุดสี (อ่านง่ายกว่า)
@@ -50,7 +59,7 @@ export function initTheme(page) {
   if (!c) return;
   setColors(c.theme);
   const pf = presetFile(c.backdrop);
-  if (pf && wants(c.backdrop, page)) { showBackdrop(pf, c.backdrop.dim); shownVer = 'preset:' + c.backdrop.preset; return; }
+  if (pf && wants(c.backdrop, page)) { showBackdrop(pf, c.backdrop.dim, presetClass(c.backdrop)); shownVer = 'preset:' + c.backdrop.preset; return; }
   const img = load('ld_backdrop');
   if (wants(c.backdrop, page) && img && img.ver === c.backdrop.ver && isImg(img.data)) { showBackdrop(img.data, c.backdrop.dim); shownVer = img.ver; }
 }
@@ -62,7 +71,7 @@ export async function applyTheme(settings, page, fetchBackdrop) {
   store('ld_theme', { theme, backdrop: bd });
   if (!wants(bd, page)) { hideBackdrop(); return; }
   const pf = presetFile(bd);
-  if (pf) { showBackdrop(pf, bd.dim); shownVer = 'preset:' + bd.preset; return; }
+  if (pf) { showBackdrop(pf, bd.dim, presetClass(bd)); shownVer = 'preset:' + bd.preset; return; }
   if (shownVer === bd.ver) { showBackdrop(document.body.style.getPropertyValue('--backdrop').slice(5, -2), bd.dim); return; }
   let data = '';
   const c = load('ld_backdrop');
