@@ -67,7 +67,7 @@ export function gate(roles, subtitle, onReady) {
   function renderOffline(user) {
     box.innerHTML = `<div class="wrap narrow"><div class="panel" style="text-align:center">
       <h2>เชื่อมต่อฐานข้อมูลไม่ได้</h2>
-      <p class="muted" style="line-height:1.8">ระบบรอคำตอบจาก Firebase นานเกินไป สาเหตุที่พบบ่อย:<br>
+      <p class="muted" style="line-height:1.8">ระบบรอคำตอบจาก Firebase นานเกินไป ลองกด "ล้างแคชแล้วลองใหม่" ก่อน ถ้ายังไม่ได้ อาจเกิดจาก:<br>
         • <b>โควตาการอ่านรายวันของ Firestore เต็ม</b> (แผนฟรี: รีเซ็ตประมาณ 15:00 น. เวลาไทย ดูได้ที่ Firebase Console &gt; Firestore &gt; Usage)<br>
         • อินเทอร์เน็ตหรือเครือข่ายองค์กรบล็อกการเชื่อมต่อ</p>
       <p class="note">บัญชี ${esc(user.email)}</p>
