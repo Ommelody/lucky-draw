@@ -211,3 +211,9 @@ body.bd-banner.has-backdrop:not([data-page="display"])::before{content:"";displa
 body.bd-banner.has-backdrop:not([data-page="display"]) .wrap{margin-top:-3vh;position:relative}
 body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{display:none}
 @media(max-width:600px){body.bd-banner.has-backdrop:not([data-page="display"])::before{aspect-ratio:16/10;background-size:172% auto;background-position:40% 0}}
+
+/* เพิ่มรายชื่อทีละคน */
+.addone{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 12px}
+.addone .field{min-width:0}
+@media(max-width:760px){.addone{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.addone{grid-template-columns:1fr}}

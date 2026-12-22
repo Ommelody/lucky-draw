@@ -77,14 +77,14 @@ export function groupLabel(prize, settings) {
 export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 /** CSV parser รองรับ "..." ที่มี comma/ขึ้นบรรทัดภายใน */
-export function parseCsv(text) {
+export function parseCsv(text, delim = ',') {
   const rows = []; let row = [], f = '', q = false;
   text = String(text).replace(/^﻿/, '');
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
     else if (c === '"') q = true;
-    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === delim) { row.push(f); f = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x.trim() !== '')) rows.push(row); row = []; }
     else f += c;
   }

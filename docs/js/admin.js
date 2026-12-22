@@ -60,6 +60,9 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('impModal').addEventListener('mousedown', (e) => { if (e.target === $('impModal')) closeImp(); });   // คลิกนอกกรอบ = ปิด
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('impModal').classList.contains('hidden')) closeImp(); });
   $('impConfirm').onclick = confirmImport;
+  $('addOne').onclick = addOne;
+  $('aCode').oninput = hintOne;
+  ['aCode', 'aName', 'aDept', 'aPhone', 'aNote'].forEach(id => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') addOne(); }));
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
   $('addPrize').onclick = addPrize;
@@ -180,13 +183,53 @@ function renderLinks() {
 
 /* ---------------- รายชื่อ ---------------- */
 const HEAD = {
-  code: ['employee_code', 'participant_code', 'code', 'รหัสพนักงาน', 'รหัส'],
-  name: ['full_name', 'name', 'ชื่อ', 'ชื่อ-สกุล', 'ชื่อ-นามสกุล'],
-  dept: ['department', 'dept', 'หน่วยงาน', 'แผนก'],
-  phone: ['phone', 'tel', 'mobile', 'เบอร์โทร', 'โทรศัพท์'],
+  code: ['employee_code', 'participant_code', 'code', 'id', 'emp_code', 'employee id', 'รหัสพนักงาน', 'รหัส', 'รหัสนักศึกษา', 'รหัสบุคลากร', 'เลขประจำตัว'],
+  name: ['full_name', 'fullname', 'name', 'ชื่อ', 'ชื่อ-สกุล', 'ชื่อ-นามสกุล', 'ชื่อ - สกุล', 'ชื่อ - นามสกุล', 'ชื่อสกุล', 'ชื่อนามสกุล'],
+  dept: ['department', 'dept', 'หน่วยงาน', 'แผนก', 'ฝ่าย', 'สังกัด'],
+  phone: ['phone', 'tel', 'mobile', 'telephone', 'เบอร์โทร', 'เบอร์โทรศัพท์', 'โทรศัพท์', 'เบอร์'],
   note: ['note', 'remark', 'หมายเหตุ'],
   group: ['group', 'กลุ่ม', 'ประเภท']
 };
+const normHead = (h) => String(h ?? '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const headCol = (hdr, k) => hdr.findIndex(h => HEAD[k].includes(h));
+
+/* อ่านไฟล์เป็นตาราง (แถว x คอลัมน์ เป็นข้อความ): รองรับ .xlsx/.xls และ CSV (UTF-8 / Windows-874) */
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
+let xlsxLib = null;
+async function readTable(f) {
+  const name = f.name.toLowerCase(), buf = await f.arrayBuffer(), head = new Uint8Array(buf.slice(0, 4));
+  const isZip = head[0] === 0x50 && head[1] === 0x4B;                 // .xlsx
+  const isOle = head[0] === 0xD0 && head[1] === 0xCF;                 // .xls เก่า
+  if (isZip || isOle || /\.xlsx?$/.test(name)) {
+    if (!xlsxLib) { try { xlsxLib = await import(XLSX_URL); } catch (e) { throw new Error('โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ (ตรวจอินเทอร์เน็ต) หรือบันทึกไฟล์เป็น CSV แทน'); } }
+    const wb = xlsxLib.read(buf, { type: 'array', cellDates: true });
+    const sheets = wb.SheetNames.map(n => xlsxLib.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '', blankrows: false }));
+    const cellText = (v) => {
+      if (v == null) return '';
+      if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 0 }) : String(v);
+      if (v instanceof Date) return v.toISOString().slice(0, 10);
+      return String(v);
+    };
+    const tables = sheets.map(rows => rows.map(r => r.map(cellText)));
+    return { rows: tables.find(t => findHeader(t) >= 0) || tables[0] || [], excel: true };
+  }
+  let text = new TextDecoder('utf-8').decode(buf);
+  if (text.includes('\uFFFD')) { try { text = new TextDecoder('windows-874').decode(buf); } catch (e) { /* ใช้ UTF-8 */ } }   // CSV ภาษาไทยจาก Excel รุ่นเก่า
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const delim = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0];   // คั่นด้วย , ; หรือแท็บ
+  return { rows: parseCsv(text, delim), excel: false };
+}
+/** หาแถวหัวตาราง (ใน 20 แถวแรก) ที่มีคอลัมน์รหัสและชื่อ */
+function findHeader(rows) {
+  for (let i = 0; i < Math.min(20, rows.length); i++) {
+    const h = rows[i].map(normHead);
+    if (headCol(h, 'code') >= 0 && headCol(h, 'name') >= 0) return i;
+  }
+  return -1;
+}
+/** Excel ตัดเลข 0 หน้าเบอร์มือถือเมื่อเก็บเป็นตัวเลข: 812345678 -> 0812345678 */
+const fixPhone = (s) => { s = String(s || '').trim(); return /^[1-9]\d{8}$/.test(s) ? '0' + s : s; };
+
 /* อัปโหลดรายชื่อ: เลือกไฟล์ -> หน้าต่างตรวจสอบ -> ยืนยันนำเข้า */
 let imp = null;   // { all, ix, fileName, newGroupNames }
 async function previewCsv() {
@@ -196,14 +239,16 @@ async function previewCsv() {
     $('csvFile').value = '';
     return toast('พบรหัสเดิมที่มีอักขระซ่อน กรุณากด "ตรวจและซ่อมรหัส" ที่แท็บ ล้างข้อมูล ก่อนนำเข้า (กันรายชื่อซ้ำ)');
   }
-  let rows;
-  try { rows = parseCsv(await f.text()); } catch (e) { return toast('อ่านไฟล์ไม่ได้'); }
+  let rows, excel = false;
+  try { ({ rows, excel } = await readTable(f)); } catch (e) { $('csvFile').value = ''; return toast(e.message || 'อ่านไฟล์ไม่ได้'); }
   $('csvFile').value = '';                       // เลือกไฟล์เดิมซ้ำได้
-  if (rows.length < 2) return toast('ไฟล์ไม่มีข้อมูล');
-  const hdr = rows.shift().map(h => h.trim().toLowerCase());
-  const col = (k) => hdr.findIndex(h => HEAD[k].includes(h));
+  const hi = findHeader(rows);
+  if (hi < 0) return toast('ไม่พบคอลัมน์รหัสพนักงานและชื่อ (เช่น employee_code / รหัสพนักงาน และ full_name / ชื่อ-สกุล) ลองใช้เทมเพลต');
+  const hdr = rows[hi].map(normHead), headLine = hi + 1;
+  rows = rows.slice(hi + 1);
+  if (!rows.length) return toast('ไฟล์ไม่มีข้อมูล');
+  const col = (k) => headCol(hdr, k);
   const ix = { code: col('code'), name: col('name'), dept: col('dept'), phone: col('phone'), note: col('note'), group: col('group') };
-  if (ix.code < 0 || ix.name < 0) return toast('ไม่พบคอลัมน์ employee_code หรือ full_name (ใช้เทมเพลต)');
   const seen = new Set(), all = [];
   const byCode = Object.fromEntries(people.map(p => [p.code, p]));
   const gByName = Object.fromEntries((settings.groups || []).map(g => [g.name.trim().toLowerCase(), g]));
@@ -211,7 +256,7 @@ async function previewCsv() {
   const newGroupNames = new Set();
   rows.forEach((r, i) => {
     const get = (k) => ix[k] >= 0 ? String(r[ix[k]] || '').trim() : '';
-    const it = { line: i + 2, code: normCode(get('code')), name: get('name'), department: get('dept'), phone: get('phone'), note: get('note'), groupName: get('group') };
+    const it = { line: headLine + i + 1, code: normCode(get('code')), name: get('name').replace(/\s+/g, ' '), department: get('dept'), phone: excel ? fixPhone(get('phone')) : get('phone'), note: get('note'), groupName: get('group') };
     if (!it.code && !it.name && !it.department) return;          // แถวว่าง
     if (!it.code) it.reason = 'ไม่มีรหัส';
     else if (!validCode(it.code)) it.reason = 'รหัสมีช่องว่างหรือ /';
@@ -296,6 +341,41 @@ async function confirmImport() {
     toast('นำเข้ารายชื่อสำเร็จ');
     imp = null; $('impModal').classList.add('hidden'); document.body.classList.remove('modal-open');
   } catch (e) { showErr(e); btn.disabled = false; btn.textContent = `ยืนยันนำเข้า ${items.length} รายการ`; }
+}
+
+/* ---------- เพิ่มรายชื่อทีละคน ---------- */
+function hintOne() {
+  const code = normCode($('aCode').value), p = people.find(x => x.code === code);
+  $('aHint').textContent = !code ? '' : !validCode(code) ? 'รหัสห้ามมีช่องว่างหรือ /' : p ? `มีรหัสนี้แล้ว: ${p.name}${p.department ? ' • ' + p.department : ''} (กดเพิ่ม = แก้ไขข้อมูล)` : '';
+  $('addOne').textContent = p ? 'บันทึกการแก้ไข' : 'เพิ่มรายชื่อ';
+}
+async function addOne() {
+  await ensurePeople();
+  const code = normCode($('aCode').value), name = $('aName').value.trim().replace(/\s+/g, ' ');
+  const department = $('aDept').value.trim(), phone = $('aPhone').value.trim(), note = $('aNote').value.trim(), group = $('aGroup').value;
+  if (!code) { $('aCode').focus(); return toast('กรอกรหัสพนักงาน'); }
+  if (!validCode(code)) { $('aCode').focus(); return toast('รหัสห้ามมีช่องว่างหรือ /'); }
+  if (!name) { $('aName').focus(); return toast('กรอกชื่อ-สกุล'); }
+  const old = people.find(x => x.code === code);
+  if (old && !confirm(`รหัส ${code} มีอยู่แล้ว (${old.name})\nต้องการแก้ไขข้อมูลเป็น "${name}" ใช่ไหม?\n(สถานะเช็คอินและรางวัลคงเดิม)`)) return;
+  const btn = $('addOne'); btn.disabled = true;
+  try {
+    const b = writeBatch(db), ref = doc(db, P('people'), code);
+    const pub = { name, department, phoneMasked: maskPhone(phone), note, group, updatedAt: serverTimestamp() };
+    if (old) {
+      if ($('aCheckin').checked && !old.checkedIn) Object.assign(pub, { checkedIn: true, checkedInAt: serverTimestamp() });
+      b.update(ref, pub);
+    } else {
+      const ci = $('aCheckin').checked;
+      b.set(ref, { ...pub, checkedIn: ci, checkedInAt: ci ? serverTimestamp() : null, win: null, createdAt: serverTimestamp() });
+    }
+    b.set(doc(db, P('people_private'), code), { phone });
+    await b.commit();
+    toast(old ? `แก้ไขข้อมูล ${name} แล้ว` : `เพิ่ม ${name} แล้ว` + ($('aCheckin').checked ? ' (เช็คอินแล้ว)' : ''));
+    ['aCode', 'aName', 'aDept', 'aPhone', 'aNote'].forEach(id => $(id).value = '');   // กลุ่มและติ๊กเช็คอินคงไว้ เพิ่มคนถัดไปได้เร็ว
+    hintOne(); $('aCode').focus();
+    if (!peopleLoaded) refreshCounts();
+  } catch (e) { showErr(e); } finally { btn.disabled = false; }
 }
 
 function filteredPeople() {
@@ -634,6 +714,8 @@ function renderGroups() {
   const cur = $('pGroup').value;
   $('pGroup').innerHTML = '<option value="">ทุกกลุ่ม</option>' + gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('') + '<option value="__none">ไม่ระบุกลุ่ม</option>';
   $('pGroup').value = [...$('pGroup').options].some(o => o.value === cur) ? cur : '';
+  const aCur = $('aGroup').value;
+  $('aGroup').innerHTML = groupOptions(aCur);
 }
 async function saveGroups(groups) { await setDoc(doc(db, P('settings'), 'event'), { groups }, { merge: true }); }
 async function addGroup() {

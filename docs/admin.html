@@ -80,17 +80,34 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
 
   <!-- รายชื่อ -->
   <section id="tPeople" class="panel hidden">
-    <h2>อัปโหลดรายชื่อ</h2>
-    <p class="note">ไฟล์ CSV (UTF-8) คอลัมน์ <code>employee_code, full_name, department, phone, note, group</code> (group ไม่บังคับ) • รหัสซ้ำกับที่มีอยู่ = อัปเดตชื่อ/หน่วยงาน/เบอร์/หมายเหตุ (สถานะเช็คอินและรางวัลคงเดิม)<br>
-      ใน Excel ให้ตั้งคอลัมน์รหัสและเบอร์โทรเป็น "ข้อความ (Text)" เพื่อไม่ให้เลข 0 นำหน้าหาย</p>
+    <h2>นำเข้ารายชื่อจากไฟล์</h2>
+    <p class="note">รับไฟล์ <b>Excel (.xlsx / .xls)</b> หรือ <b>CSV</b> (UTF-8 หรือภาษาไทย Windows) • หัวคอลัมน์ใช้ได้ทั้งอังกฤษและไทย เช่น <code>employee_code</code>/<code>รหัสพนักงาน</code>, <code>full_name</code>/<code>ชื่อ-สกุล</code>, <code>department</code>/<code>หน่วยงาน</code>, <code>phone</code>/<code>เบอร์โทร</code>, <code>note</code>/<code>หมายเหตุ</code>, <code>group</code>/<code>กลุ่ม</code> (จำเป็นแค่รหัสและชื่อ) • หัวตารางไม่ต้องอยู่แถวแรกก็ได้<br>
+      รหัสซ้ำกับที่มีอยู่ = อัปเดตชื่อ/หน่วยงาน/เบอร์/หมายเหตุ (สถานะเช็คอินและรางวัลคงเดิม) • Excel หลายชีต: ระบบใช้ชีตแรกที่มีคอลัมน์รหัสและชื่อ</p>
     <div class="row">
-      <a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">ดาวน์โหลดเทมเพลต CSV</a>
-      <div class="field"><label for="csvFile" style="margin-top:0">เลือกไฟล์ CSV (ระบบจะแสดงรายชื่อให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="csvFile" accept=".csv,text/csv"></div>
+      <a class="btnlink darkbtn small" href="templates/participants-template.xlsx" download="participants-template.xlsx">เทมเพลต Excel</a>
+      <a class="btnlink darkbtn small" href="templates/participants-template.csv" download="participants-template.csv">เทมเพลต CSV</a>
+      <div class="field"><label for="csvFile" style="margin-top:0">เลือกไฟล์ Excel หรือ CSV (ระบบจะแสดงรายชื่อให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="csvFile" accept=".xlsx,.xls,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></div>
     </div>
     <p id="importMsg" class="note"></p>
 
+    <h2 style="margin-top:22px">เพิ่มรายชื่อทีละคน</h2>
+    <p class="note">ใช้เพิ่มคนที่ตกหล่นหรือมาหน้างาน • ถ้ารหัสมีอยู่แล้ว ระบบจะถามก่อนแก้ไขข้อมูล (สถานะเช็คอินและรางวัลคงเดิม)</p>
+    <div class="addone">
+      <div class="field"><label for="aCode">รหัสพนักงาน *</label><input id="aCode" autocomplete="off" inputmode="text"></div>
+      <div class="field"><label for="aName">ชื่อ-สกุล *</label><input id="aName" autocomplete="off"></div>
+      <div class="field"><label for="aDept">หน่วยงาน</label><input id="aDept" autocomplete="off"></div>
+      <div class="field"><label for="aPhone">เบอร์โทร</label><input id="aPhone" autocomplete="off" inputmode="tel"></div>
+      <div class="field"><label for="aNote">หมายเหตุ</label><input id="aNote" autocomplete="off"></div>
+      <div class="field"><label for="aGroup">กลุ่ม</label><select id="aGroup"></select></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="check" style="margin:0"><input type="checkbox" id="aCheckin"> เช็คอินให้ทันที</label>
+      <span id="aHint" class="note"></span>
+      <button class="gold" id="addOne" style="margin-left:auto">เพิ่มรายชื่อ</button>
+    </div>
+
     <h2 style="margin-top:22px">กลุ่มผู้เข้าร่วม</h2>
-    <p class="note">เช่น แพทย์ นักศึกษา พนักงาน • กำหนดกลุ่มให้แต่ละคนได้จากคอลัมน์ <code>group</code> ในไฟล์ CSV (ชื่อกลุ่มใหม่จะถูกสร้างให้อัตโนมัติ) หรือเลือกในตารางด้านล่าง • ของรางวัลแต่ละชิ้นเลือกได้ว่ากลุ่มใดมีสิทธิ์ลุ้น</p>
+    <p class="note">เช่น แพทย์ นักศึกษา พนักงาน • กำหนดกลุ่มให้แต่ละคนได้จากคอลัมน์ <code>group</code> ในไฟล์ (ชื่อกลุ่มใหม่จะถูกสร้างให้อัตโนมัติ) หรือเลือกในตารางด้านล่าง • ของรางวัลแต่ละชิ้นเลือกได้ว่ากลุ่มใดมีสิทธิ์ลุ้น</p>
     <div class="row"><div class="field" style="max-width:320px"><input id="gName" placeholder="ชื่อกลุ่มใหม่"></div><button class="gold small" id="addGroup">เพิ่มกลุ่ม</button></div>
     <div id="groupList" style="margin-top:8px"></div>
 
