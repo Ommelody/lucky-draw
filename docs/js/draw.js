@@ -102,11 +102,13 @@ function renderSel() {
   const pend = winners.filter(w => w.status === 'pending').sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
   const done = winners.filter(w => w.status === 'claimed');
   let hint = '';
-  if (pend.length) hint = `มีผู้รอยืนยัน ${pend.length} คน ` + (settings.claimMode === 'self' ? 'รอผู้โชคดีกดยืนยันจากมือถือ หรือกดแทนได้ ' : 'รอยืนยันที่จุดรับรางวัล หรือกดที่นี่ได้ ') + '(ไม่มารับ = สละสิทธิ์ แล้วจึงสุ่มรอบถัดไป)';
+  // สุ่มต่อได้ทันทีเมื่อมีที่ว่าง (เช่น มีคนสละสิทธิ์) ไม่ต้องรอให้ผู้รอยืนยันกดรับครบก่อน
+  if (!r && pend.length) hint = `ครบจำนวนแล้ว (รอยืนยัน ${pend.length} คน) • ถ้ามีคนไม่มารับ กด "สละสิทธิ์" แล้วสุ่มเพิ่มได้ทันที`;
   else if (!r) hint = 'รางวัลนี้ครบจำนวนแล้ว';
+  else if (pend.length) hint = `มีผู้รอยืนยัน ${pend.length} คน • สุ่มเพิ่มได้อีก ${r} คนโดยไม่ต้องรอยืนยัน`;
   $('drawHint').textContent = hint;
-  $('drawBtn').disabled = busy || !!hint;
-  $('drawBtn').textContent = busy ? 'กำลังหมุน...' : (p.claimed ? `สุ่มใหม่ (ยังขาด ${r})` : 'เริ่มหมุน');
+  $('drawBtn').disabled = busy || !r;
+  $('drawBtn').textContent = busy ? 'กำลังหมุน...' : ((p.claimed || pend.length) ? `สุ่มเพิ่ม (ยังขาด ${r})` : 'เริ่มหมุน');
 
   $('pendPanel').classList.toggle('hidden', !pend.length);
   $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
@@ -127,7 +129,6 @@ async function draw() {
   if (!(n >= 1)) return toast('จำนวนที่จะสุ่มไม่ถูกต้อง');
   n = Math.min(n, r);
   if (!n) return toast('รางวัลนี้ครบจำนวนแล้ว');
-  if (winners.some(w => w.status === 'pending')) return toast('กรุณายืนยันผู้ที่รอยืนยันก่อน');
   const game = isGame(p), kind = game ? 'game' : 'prize';
 
   busy = true; renderSel();
@@ -139,7 +140,7 @@ async function draw() {
     if (!pool.length) throw new Error((game ? 'ไม่มีผู้ที่ยังไม่เคยถูกเลือกเล่นเกม' : 'ไม่มีผู้มีสิทธิ์ลุ้นรางวัลนี้') + (allowed ? ` ในกลุ่ม ${groupLabel(p, settings)}` : '') + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
     const sample = pool.slice(0, 80).map(x => String(x.name || ''));
     const count = Math.min(n, pool.length);
-    const prevNames = winners.filter(w => w.status === (game ? 'picked' : 'claimed')).map(w => w.name);
+    const prevNames = winners.filter(w => game ? w.status === 'picked' : (w.status === 'claimed' || w.status === 'pending')).map(w => w.name);
     const base = { kind, prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me };
 
     // จอ Display เริ่มหมุนทันที
