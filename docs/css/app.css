@@ -259,3 +259,4 @@ body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{
 .wgrid.multi.dense .wname{font-size:var(--wsize);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .wgrid.multi.dense .wcard.claimed .mwho::after{content:"✓";color:var(--green);margin-left:.4vw;font-weight:800}
 .vprize.multi.dense .pname{display:none}
+.mready .mtile .mph{font-size:calc(var(--msize,2.2vw)*2.2)}
