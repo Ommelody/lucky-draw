@@ -15,6 +15,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="row"><span id="whoami" class="note"></span><a class="btnlink darkbtn small" href="display.html" target="_blank">เปิดจอ Display</a><a class="btnlink darkbtn small" href="desk.html" target="_blank">จุดรับรางวัล</a><button class="darkbtn small" id="idleBtn">จอ: หน้าต้อนรับ</button><button class="darkbtn small" data-logout>ออกจากระบบ</button></div>
   </div>
 
+  <p id="remoteNote" class="note hidden" style="text-align:center;font-size:16px;color:var(--gold2)">⏳ เครื่องอื่นกำลังหมุนสุ่มอยู่ รอสักครู่...</p>
   <div class="cols">
     <div class="panel">
       <h2>1. เลือกรางวัล</h2>
@@ -28,8 +29,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
 
     <div>
       <div class="panel hidden" id="multiPanel">
-        <div class="row between"><div><div class="muted">สุ่มหลายรางวัลพร้อมกัน</div><h2 id="mTitle" style="font-size:26px;color:var(--gold2);margin:2px 0"></h2></div><button class="darkbtn small" id="mClear">ยกเลิกการเลือก</button></div>
-        <p class="note">กำหนดจำนวนที่จะสุ่มของแต่ละรางวัลในรอบนี้ (ค่าเริ่มต้น = จำนวนที่ยังขาด) • ระบบจะจับคู่ผู้โชคดีกับรางวัลแบบสุ่ม ตามสิทธิ์กลุ่มของแต่ละรางวัล</p>
+        <div class="row between"><div><div class="muted" id="mSub">สุ่มหลายรางวัลพร้อมกัน</div><h2 id="mTitle" style="font-size:26px;color:var(--gold2);margin:2px 0"></h2></div><button class="darkbtn small" id="mClear">ยกเลิกการเลือก</button></div>
+        <div id="roundBar" class="row hidden" style="margin:8px 0"><button class="gold" id="rMore">สุ่มเพิ่มช่องที่ว่าง</button><button class="darkbtn" id="rClose">ปิดผลรอบนี้ / เลือกรางวัลใหม่</button></div>
+        <p class="note" id="mNote">กำหนดจำนวนที่จะสุ่มของแต่ละรางวัลในรอบนี้ (ค่าเริ่มต้น = จำนวนที่ยังขาด) • ระบบจะจับคู่ผู้โชคดีกับรางวัลแบบสุ่ม ตามสิทธิ์กลุ่มของแต่ละรางวัล</p>
         <div id="mRows"></div>
         <p id="mHint" class="note bad"></p>
         <button id="mDrawBtn" class="gold bigbtn" style="margin-top:10px" disabled>เริ่มหมุน</button>

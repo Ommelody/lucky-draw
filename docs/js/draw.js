@@ -9,6 +9,8 @@ import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS, seqLabel } from './ui.js';
 
 const stageRef = () => doc(db, P('stage'), 'current');
+const CID = uid();   // รหัสเครื่องนี้: แยกการเปลี่ยนแปลงของเครื่องตัวเองออกจากเครื่องอื่น
+let roundView = null, remoteBusy = false, lastStageKey = '';
 let me = '', prizes = [], sel = null, catFilter = null, multi = [], mCounts = {}, mLast = {}, mReadyTimer = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
 const imgCache = {};
 const isGame = (p) => p && p.kind === 'game';      // รายการเกม: สุ่มผู้เล่น (คัดออกแยกจากของรางวัล)
@@ -22,13 +24,16 @@ gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีก�
     prizes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderPrizes(); renderSel();
   }, showErr);
+  onSnapshot(stageRef(), s => applyStage(s.data() || {}), showErr);   // ซิงก์การเลือกรางวัลระหว่างหลายเครื่อง
   watchSelfClaims(c => toast('ผู้โชคดีรหัส ' + c.code + ' ยืนยันรับสิทธิ์แล้ว'));
   $('drawBtn').onclick = draw;
   $('mDrawBtn').onclick = drawMulti;
   $('prSearch').oninput = () => renderPrizes();
-  $('mClear').onclick = () => { multi = []; afterMultiChange(); };
+  $('mClear').onclick = () => { multi = []; roundView = null; afterMultiChange(); };
+  $('rClose').onclick = () => { roundView = null; watchMulti(); };   // ปิดเฉพาะเครื่องนี้ (จอ Display ยังแสดงผลเดิม)
+  $('rMore').onclick = () => { if (!roundView) return; const ids = roundView.ids.filter(id => { const p = prizes.find(x => x.id === id); return p && remaining(p) > 0; }); if (!ids.length) return toast('รางวัลในรอบนี้ครบแล้ว'); roundView = null; multi = ids; afterMultiChange(); };
   $('claimAll').onclick = claimAll;
-  $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
+  $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me, client: CID }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
 });
 
 function renderPrizes() {
@@ -96,17 +101,30 @@ function renderCatBar(games, items) {
   tb.disabled = !open.length;
   tb.textContent = allOn ? 'ยกเลิกติ๊กทั้งหมวด' : `ติ๊กทั้งหมวด (${open.length})`;
   tb.onclick = () => {
-    if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
+    if (busy || remoteBusy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
     const ids = open.map(p => p.id);
+    roundView = null;
     multi = allOn ? multi.filter(x => !ids.includes(x)) : [...new Set([...multi, ...ids])];
     try { afterMultiChange(); } catch (e) { showErr(e); }
   };
 }
 
 async function selectPrize(id) {
-  if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
+  if (busy || remoteBusy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
   const p = prizes.find(x => x.id === id); if (!p) return;
-  if (multi.length) { multi = []; $('multiPanel').classList.add('hidden'); sel = null; }   // คลิกรางวัล = กลับเป็นสุ่มทีละรางวัล
+  selectLocal(p);
+  lastStageKey = '';
+  try {
+    await setDoc(stageRef(), {
+      phase: 'ready', prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), kind: isGame(p) ? 'game' : 'prize', hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
+      roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me, client: CID
+    });
+  } catch (e) { showErr(e); }
+}
+/** เลือกรางวัลเดียวบนเครื่องนี้ (ไม่เขียนจอ) */
+function selectLocal(p) {
+  const id = p.id;
+  if (multi.length || roundView) { multi = []; roundView = null; $('multiPanel').classList.add('hidden'); sel = null; }   // คลิกรางวัล = กลับเป็นสุ่มทีละรางวัล
   watchPool(isGame(p) ? 'game' : 'prize');       // เริ่มฟังรายชื่อผู้มีสิทธิ์ของประเภทนี้ (ครั้งแรกเท่านั้น)
   const changed = sel !== id;
   sel = id; lastRem = null;
@@ -119,12 +137,6 @@ async function selectPrize(id) {
     }, showErr);
   }
   renderPrizes(); renderSel(); loadImg(p);
-  try {
-    await setDoc(stageRef(), {
-      phase: 'ready', prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), kind: isGame(p) ? 'game' : 'prize', hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
-      roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me
-    });
-  } catch (e) { showErr(e); }
 }
 
 async function loadImg(p) {
@@ -139,7 +151,8 @@ async function loadImg(p) {
 }
 
 function renderSel() {
-  if (multi.length) { $('noSel').classList.add('hidden'); $('selBox').classList.add('hidden'); $('selPanel').classList.add('hidden'); return renderMulti(); }
+  $('mDrawBtn').disabled = $('mDrawBtn').disabled || remoteBusy;
+  if (multi.length || roundView) { $('noSel').classList.add('hidden'); $('selBox').classList.add('hidden'); $('selPanel').classList.add('hidden'); return renderMulti(); }
   $('multiPanel').classList.add('hidden'); $('selPanel').classList.remove('hidden');
   const p = prizes.find(x => x.id === sel);
   $('noSel').classList.toggle('hidden', !!p); $('selBox').classList.toggle('hidden', !p);
@@ -160,7 +173,7 @@ function renderSel() {
   else if (!r) hint = 'รางวัลนี้ครบจำนวนแล้ว';
   else if (pend.length) hint = `มีผู้รอยืนยัน ${pend.length} คน • สุ่มเพิ่มได้อีก ${r} คนโดยไม่ต้องรอยืนยัน`;
   $('drawHint').textContent = hint;
-  $('drawBtn').disabled = busy || !r;
+  $('drawBtn').disabled = busy || remoteBusy || !r;
   $('drawBtn').textContent = busy ? 'กำลังหมุน...' : ((p.claimed || pend.length) ? `สุ่มเพิ่ม (ยังขาด ${r})` : 'เริ่มหมุน');
 
   $('pendPanel').classList.toggle('hidden', !pend.length);
@@ -194,7 +207,7 @@ async function draw() {
     const sample = pool.slice(0, 80).map(x => String(x.name || ''));
     const count = Math.min(n, pool.length);
     const prevNames = winners.filter(w => game ? w.status === 'picked' : (w.status === 'claimed' || w.status === 'pending')).map(w => w.name);
-    const base = { kind, prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me };
+    const base = { kind, prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me, client: CID };
 
     // จอ Display เริ่มหมุนทันที
     await setDoc(stageRef(), { ...base, phase: 'spinning', count, winners: [], updatedAt: serverTimestamp() });
@@ -254,7 +267,7 @@ async function draw() {
     showErr(e);
     if (spinning) {
       setDoc(stageRef(), { phase: 'ready', kind, prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
-        roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).catch(() => {});
+        roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me, client: CID }).catch(() => {});
     }
   } finally { busy = false; renderSel(); }
 }
@@ -274,30 +287,71 @@ async function assignSeqs(tx, prizeId, pd, list) {
 
 /* ================= สุ่มหลายรางวัลพร้อมกัน ================= */
 function toggleMulti(id, on) {
-  if (busy) { toast('กำลังสุ่มอยู่ กรุณารอสักครู่'); renderPrizes(); return; }
+  if (busy || remoteBusy) { toast('กำลังสุ่มอยู่ กรุณารอสักครู่'); renderPrizes(); return; }
+  roundView = null;
   multi = on ? [...new Set([...multi, id])] : multi.filter(x => x !== id);
   afterMultiChange();
 }
 function afterMultiChange() {
-  sel = null; lastRem = null; winners = [];
-  if (unsubW) { unsubW(); unsubW = null; }
-  if (multi.length) {
+  watchMulti();
+  if (multi.length) pushMultiReady(0);
+  else if (!roundView) setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me, client: CID }).catch(() => {});
+}
+/** ฟังผู้โชคดีของรางวัลที่เลือก (ติ๊กหลายรางวัล หรือผลรอบล่าสุด) บนเครื่องนี้ (ไม่เขียนจอ) */
+let watchedKey = '';
+function watchMulti() {
+  sel = null; lastRem = null;
+  const ids = multi.length ? multi : roundView ? roundView.ids : [];
+  const key = ids.join(',');
+  if (key !== watchedKey) {
+    watchedKey = key; winners = [];
+    if (unsubW) { unsubW(); unsubW = null; }
+  }
+  if (ids.length && !unsubW) {
     watchPool('prize');
     const parts = {}, subs = [];
-    for (let i = 0; i < multi.length; i += 30) {   // Firestore 'in' รับได้ครั้งละ 30 ค่า
-      const ids = multi.slice(i, i + 30), key = i;
-      subs.push(onSnapshot(query(collection(db, P('winners')), where('prizeId', 'in', ids)), snap => {
-        parts[key] = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.type !== 'game');
+    for (let i = 0; i < ids.length; i += 30) {   // Firestore 'in' รับได้ครั้งละ 30 ค่า
+      const part = ids.slice(i, i + 30), key2 = i;
+      subs.push(onSnapshot(query(collection(db, P('winners')), where('prizeId', 'in', part)), snap => {
+        parts[key2] = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.type !== 'game');
         winners = Object.values(parts).flat();
         renderSel();
       }, showErr));
     }
     unsubW = () => subs.forEach(u => u());
-    multi.forEach(id => { const p = prizes.find(x => x.id === id); if (p) loadThumb(p); });
+    ids.forEach(id => { const p = prizes.find(x => x.id === id); if (p) loadThumb(p); });
   }
+  if (!ids.length) { watchedKey = ''; if (unsubW) { unsubW(); unsubW = null; } winners = []; }
   renderPrizes(); renderSel();
-  if (multi.length) pushMultiReady(0);
-  else setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).catch(() => {});
+}
+
+/* ---------- ซิงก์ระหว่างหลายเครื่อง: ทำตามจอ (stage) ที่เครื่องอื่นเปลี่ยน ---------- */
+function applyStage(st) {
+  const key = JSON.stringify([st.phase, st.kind, st.prizeId, st.roundId, (st.items || []).map(i => i.prizeId + ':' + i.count)]);
+  const mine = st.client === CID;
+  remoteBusy = st.phase === 'spinning' && !mine;
+  $('remoteNote').classList.toggle('hidden', !remoteBusy);
+  if (mine || key === lastStageKey) { if (!mine) renderSel(); lastStageKey = key; return; }
+  lastStageKey = key;
+  if (busy) return;   // เครื่องนี้กำลังสุ่มเอง
+  const ph = st.phase || 'idle';
+  if (ph === 'idle' || ph === 'checkin' || ph === 'summary') {
+    if (multi.length || roundView || sel) { multi = []; roundView = null; sel = null; if (unsubW) { unsubW(); unsubW = null; } watchedKey = ''; winners = []; renderPrizes(); renderSel(); }
+    return;
+  }
+  if (st.kind === 'multi') {
+    if (ph === 'ready') {
+      roundView = null;
+      multi = (st.items || []).map(i => i.prizeId).filter(id => prizes.some(p => p.id === id));
+      (st.items || []).forEach(i => { const p = prizes.find(x => x.id === i.prizeId); if (p) { mLast[p.id] = remaining(p); mCounts[p.id] = i.count; } });
+    } else if (ph === 'revealed' || ph === 'spinning') {
+      multi = []; roundView = { roundId: st.roundId, ids: (st.items || []).map(i => i.prizeId) };
+    }
+    watchMulti();
+    return;
+  }
+  const p = prizes.find(x => x.id === st.prizeId);
+  if (p) { selectLocal(p); }
 }
 const multiItems = () => multi.map(id => prizes.find(x => x.id === id)).filter(p => p && !isGame(p));
 function plannedCount(p) {
@@ -317,9 +371,20 @@ function thumbOf(p) { const v = imgCache[p.id + ':' + (p.imageVer || 0)]; return
 
 function renderMulti() {
   const items = multiItems();
+  const rv = !multi.length && roundView;   // โหมดผลรอบล่าสุด (ล้างการติ๊กแล้ว)
   $('multiPanel').classList.remove('hidden');
+  ['mRows', 'mDrawBtn', 'mHint', 'mClear', 'mNote'].forEach(id => $(id).classList.toggle('hidden', !!rv));
+  $('roundBar').classList.toggle('hidden', !rv);
+  if (rv) {
+    const mine = winners.filter(w => w.roundId === rv.roundId);
+    const open = rv.ids.map(id => prizes.find(x => x.id === id)).filter(p => p && remaining(p) > 0);
+    $('mSub').textContent = 'ผลการสุ่มรอบล่าสุด';
+    $('mTitle').textContent = `ผู้โชคดี ${mine.filter(w => w.status !== 'cancelled').length} คน • รอยืนยัน ${mine.filter(w => w.status === 'pending').length}`;
+    $('rMore').disabled = busy || remoteBusy || !open.length;
+    $('rMore').textContent = open.length ? `สุ่มเพิ่มช่องที่ว่าง (${open.reduce((n, p) => n + remaining(p), 0)} รางวัล)` : 'รางวัลในรอบนี้ครบแล้ว';
+  } else $('mSub').textContent = 'สุ่มหลายรางวัลพร้อมกัน';
   const total = items.reduce((n, p) => n + plannedCount(p), 0);
-  $('mTitle').textContent = `${items.length} รายการ • สุ่มรวม ${total} รางวัล`;
+  if (!rv) $('mTitle').textContent = `${items.length} รายการ • สุ่มรวม ${total} รางวัล`;
   $('mRows').innerHTML = items.map(p => {
     const r = remaining(p), img = thumbOf(p);
     return `<div class="mrow">${img ? `<img src="${img}" alt="">` : '<img alt="" style="visibility:hidden">'}
@@ -334,12 +399,13 @@ function renderMulti() {
   });
   $('mRows').querySelectorAll('[data-mrm]').forEach(b => b.onclick = () => toggleMulti(b.dataset.mrm, false));
   $('mHint').textContent = !total ? 'รางวัลที่เลือกครบจำนวนแล้ว หรือยังไม่ได้กำหนดจำนวน' : '';
-  $('mDrawBtn').disabled = busy || !total;
-  $('mDrawBtn').textContent = busy ? 'กำลังหมุน...' : `เริ่มหมุน • ${total} รางวัล (${items.length} รายการ)`;
+  $('mDrawBtn').disabled = busy || remoteBusy || !total;
+  $('mDrawBtn').textContent = busy ? 'กำลังหมุน...' : remoteBusy ? 'เครื่องอื่นกำลังหมุน...' : `เริ่มหมุน • ${total} รางวัล (${items.length} รายการ)`;
 
-  // ผู้ได้รับ/รอยืนยัน ของรางวัลที่เลือก (แสดงชื่อรางวัลกำกับ)
-  const pend = winners.filter(w => w.status === 'pending').sort((a, b) => String(a.prizeName).localeCompare(String(b.prizeName), 'th') || String(a.name).localeCompare(String(b.name), 'th'));
-  const done = winners.filter(w => w.status === 'claimed');
+  // ผู้ได้รับ/รอยืนยัน ของรางวัลที่เลือก (แสดงชื่อรางวัลกำกับ) • โหมดผลรอบล่าสุด = เฉพาะรอบนี้
+  const ws = rv ? winners.filter(w => w.roundId === rv.roundId) : winners;
+  const pend = ws.filter(w => w.status === 'pending').sort((a, b) => String(a.prizeName).localeCompare(String(b.prizeName), 'th') || String(a.name).localeCompare(String(b.name), 'th'));
+  const done = ws.filter(w => w.status === 'claimed');
   const tag = (w) => `<span class="gtag">${esc(w.prizeName)}</span>${w.seq != null ? ` <span class="seqtag">${esc(seqLabel(w))}</span>` : ''}`;
   $('pendPanel').classList.toggle('hidden', !pend.length);
   $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div>${tag(w)} <b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
@@ -360,7 +426,7 @@ function pushMultiReady(delay = 400) {
     const items = multiItems().map(p => itemInfo(p, plannedCount(p)));
     setDoc(stageRef(), {
       phase: 'ready', kind: 'multi', prizeId: '__multi', prizeName: `สุ่มรวม ${items.reduce((n, x) => n + x.count, 0)} รางวัล`,
-      items, hasImage: false, imageVer: 0, groupNames: '', roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me
+      items, hasImage: false, imageVer: 0, groupNames: '', roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me, client: CID
     }).catch(showErr);
   }, delay);
 }
@@ -389,7 +455,7 @@ async function drawMulti() {
     if (!plan.length) throw new Error('ไม่มีผู้มีสิทธิ์ลุ้นรางวัลที่เลือก' + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
     const planned = (p) => plan.filter(x => x.it.p.id === p.id).length;
     const sample = poolAll.slice(0, 80).map(x => String(x.name || ''));
-    const base = { kind: 'multi', prizeId: '__multi', hasImage: false, imageVer: 0, groupNames: '', roundId, pool: sample, prevNames: [], by: me };
+    const base = { kind: 'multi', prizeId: '__multi', hasImage: false, imageVer: 0, groupNames: '', roundId, pool: sample, prevNames: [], by: me, client: CID };
     const stageItems = items.map(x => itemInfo(x.p, planned(x.p))).filter(x => x.count > 0);
     await setDoc(stageRef(), { ...base, prizeName: `สุ่มรวม ${plan.length} รางวัล`, items: stageItems, phase: 'spinning', count: plan.length, winners: [], updatedAt: serverTimestamp() });
     spinning = true;
@@ -443,6 +509,9 @@ async function drawMulti() {
       return { out, short: items.reduce((n, x) => n + x.n, 0) - out.length };
     });
     toast(`สุ่มได้ ${result.out.length} คน` + (result.short ? ` (ผู้มีสิทธิ์ไม่พอ ขาด ${result.short})` : '') + ' • รอผู้โชคดียืนยันรับสิทธิ์');
+    // ล้างรายการที่ติ๊กไว้อัตโนมัติ แล้วแสดงผลรอบนี้ให้ยืนยันรับสิทธิ์
+    roundView = { roundId, ids: items.map(x => x.p.id) }; multi = [];
+    lastStageKey = ''; busy = false; watchMulti();
   } catch (e) {
     showErr(e);
     if (spinning) { busy = false; pushMultiReady(0); }
@@ -500,7 +569,7 @@ function renderGameSel(p, r) {
   const cnt = $('drawCount'); cnt.max = Math.max(1, r);
   if (lastRem !== r) { cnt.value = Math.max(1, r); lastRem = r; }
   $('drawHint').textContent = r ? '' : 'เลือกผู้เล่นครบแล้ว';
-  $('drawBtn').disabled = busy || !r;
+  $('drawBtn').disabled = busy || remoteBusy || !r;
   $('drawBtn').textContent = busy ? 'กำลังสุ่ม...' : (p.claimed ? `สุ่มผู้เล่นเพิ่ม (ยังขาด ${r})` : 'สุ่มผู้เล่น');
   $('pendPanel').classList.add('hidden');
   $('doneTitle').textContent = 'ผู้เล่นที่ถูกเลือก';
