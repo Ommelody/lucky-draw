@@ -66,6 +66,7 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   ['aCode', 'aName', 'aDept', 'aPhone', 'aNote'].forEach(id => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') addOne(); }));
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
+  $('checkinAll').onclick = checkinAll;
   $('addPrize').onclick = addPrize;
   $('prFile').onchange = previewPrizes;
   $('prImpCancel').onclick = () => { $('prModal').classList.add('hidden'); prImp = null; };
@@ -396,7 +397,33 @@ function filteredPeople() {
     return [p.code, p.name, p.department, (privates[p.code] || {}).phone].join(' ').toLowerCase().includes(q);
   }).sort((a, b) => String(a.code).localeCompare(String(b.code), 'th', { numeric: true }));
 }
+/** เช็คอินทุกคนที่ยังไม่เช็คอิน (ถ้ามีการค้นหา/กรองอยู่ = เฉพาะรายชื่อที่แสดง) */
+async function checkinAll() {
+  await ensurePeople();
+  const filtered = !!($('pSearch').value.trim() || $('pGroup').value || $('pFilter').value);
+  const list = (filtered ? filteredPeople() : people).filter(p => !p.checkedIn);
+  if (!list.length) return toast(filtered ? 'รายชื่อที่แสดงเช็คอินครบแล้ว' : 'ทุกคนเช็คอินแล้ว');
+  if (!confirm(`เช็คอินให้ ${list.length} คน${filtered ? ' (เฉพาะรายชื่อที่ค้นหา/กรองอยู่)' : ' (ทุกคนที่ยังไม่เช็คอิน)'} ?\nทุกคนจะมีสิทธิ์ลุ้นรางวัลทันที`)) return;
+  const btn = $('checkinAll'); btn.disabled = true;
+  try {
+    for (let i = 0; i < list.length; i += 400) {
+      const b = writeBatch(db);
+      list.slice(i, i + 400).forEach(p => b.update(doc(db, P('people'), p.code), { checkedIn: true, checkedInAt: serverTimestamp() }));
+      await b.commit();
+      btn.textContent = `กำลังเช็คอิน ${Math.min(i + 400, list.length)}/${list.length}...`;
+    }
+    toast(`เช็คอินแล้ว ${list.length} คน`);
+    if (!peopleLoaded) refreshCounts();
+  } catch (e) { showErr(e); } finally { btn.disabled = false; renderCheckinAllLabel(); }
+}
+function renderCheckinAllLabel() {
+  const filtered = !!($('pSearch').value.trim() || $('pGroup').value || $('pFilter').value);
+  const n = (filtered ? filteredPeople() : people).filter(p => !p.checkedIn).length;
+  $('checkinAll').textContent = filtered ? `เช็คอินรายชื่อที่แสดง (${n})` : `เช็คอินทั้งหมด (${n})`;
+  $('checkinAll').disabled = !n;
+}
 function renderPeople() {
+  renderCheckinAllLabel();
   const list = filteredPeople(), shown = list.slice(0, 300);
   const dirty = people.filter(p => normCode(p.code) !== p.code).length;
   $('pInfo').innerHTML = esc(`แสดง ${shown.length} จาก ${list.length} รายชื่อ` + (list.length > 300 ? ' (ค้นหาเพื่อกรอง)' : ''))

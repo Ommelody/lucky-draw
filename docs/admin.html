@@ -117,6 +117,7 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
       <select id="pGroup" style="max-width:200px"></select>
       <select id="pFilter" style="max-width:220px"><option value="">ทั้งหมด</option><option value="in">เช็คอินแล้ว</option><option value="out">ยังไม่เช็คอิน</option><option value="won">ได้รางวัล/รอยืนยัน</option></select>
       <button class="darkbtn small" id="exportPeople">ส่งออก CSV</button>
+      <button class="okbtn small" id="checkinAll">เช็คอินทั้งหมด</button>
     </div>
     <p id="pInfo" class="note"></p>
     <div class="tablewrap"><table><thead><tr><th>รหัส</th><th>ชื่อ / หน่วยงาน</th><th>กลุ่ม</th><th>เบอร์โทร</th><th>หมายเหตุ</th><th>เช็คอิน</th><th>รางวัล</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div>
