@@ -66,6 +66,10 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('pSearch').oninput = renderPeople; $('pFilter').onchange = renderPeople;
   $('exportPeople').onclick = exportPeople;
   $('addPrize').onclick = addPrize;
+  $('prFile').onchange = previewPrizes;
+  $('prImpCancel').onclick = () => { $('prModal').classList.add('hidden'); prImp = null; };
+  $('prImpConfirm').onclick = confirmPrizes;
+  $('prModal').addEventListener('click', (e) => { if (e.target === $('prModal')) { $('prModal').classList.add('hidden'); prImp = null; } });
   bindSeg($('nKindSeg'), (k) => { $('nKind').value = k; $('nQtyLbl').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
   $('nImg').onchange = () => { const f = $('nImg').files[0]; if (!f) return; $('nImgPrev').src = URL.createObjectURL(f); $('nImgPrev').classList.remove('hidden'); };
   $('wFilter').onchange = renderWinners;
@@ -211,7 +215,7 @@ async function readTable(f) {
       return String(v);
     };
     const tables = sheets.map(rows => rows.map(r => r.map(cellText)));
-    return { rows: tables.find(t => findHeader(t) >= 0) || tables[0] || [], excel: true };
+    return { rows: tables.find(t => findHeader(t) >= 0) || tables[0] || [], excel: true, tables, names: wb.SheetNames };
   }
   let text = new TextDecoder('utf-8').decode(buf);
   if (text.includes('\uFFFD')) { try { text = new TextDecoder('windows-874').decode(buf); } catch (e) { /* ใช้ UTF-8 */ } }   // CSV ภาษาไทยจาก Excel รุ่นเก่า
@@ -439,10 +443,11 @@ async function addPrize() {
     const b = writeBatch(db);
     const groups = pillValues($('nGroups'));
     const kind = $('nKind').value === 'game' ? 'game' : 'prize';
-    b.set(doc(db, P('prizes'), id), { name, kind, quantity: qty, order, groups, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
+    const category = $('nCat').value.trim(), sponsor = $('nSponsor').value.trim();
+    b.set(doc(db, P('prizes'), id), { name, kind, quantity: qty, order, groups, category, sponsor, claimed: 0, pending: 0, hasImage: !!data, imageVer: data ? Date.now() : 0, createdAt: serverTimestamp() });
     if (data) b.set(doc(db, P('prizeImages'), id), { data });
     await b.commit();
-    $('nName').value = ''; $('nQty').value = 1; $('nOrder').value = order + 1; $('nImg').value = '';
+    $('nName').value = ''; $('nSponsor').value = ''; $('nQty').value = 1; $('nOrder').value = order + 1; $('nImg').value = '';
     $('nImgPrev').classList.add('hidden'); $('nImgPrev').removeAttribute('src');
     $('nGroups').innerHTML = groupPills([]); bindPills($('nGroups'));
     toast('เพิ่มรายการแล้ว');
@@ -485,7 +490,7 @@ function bindSeg(seg, onChange) {
 }
 function prizeCard(p) {
   const d = drafts[p.id] || {};
-  const v = { name: d.name ?? p.name, quantity: d.quantity ?? p.quantity ?? 1, order: d.order ?? p.order ?? 0, kind: d.kind ?? (p.kind === 'game' ? 'game' : 'prize'), groups: d.groups ?? (p.groups || []) };
+  const v = { name: d.name ?? p.name, quantity: d.quantity ?? p.quantity ?? 1, order: d.order ?? p.order ?? 0, kind: d.kind ?? (p.kind === 'game' ? 'game' : 'prize'), groups: d.groups ?? (p.groups || []), category: d.category ?? (p.category || ''), sponsor: d.sponsor ?? (p.sponsor || '') };
   const key = p.id + ':' + (p.imageVer || 0);
   if (p.hasImage && !(key in imgs)) prizeThumb(p);
   const src = d.preview || imgs[key];
@@ -503,6 +508,10 @@ function prizeCard(p) {
         <label><span>${game ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'}</span><input data-f="quantity" type="number" min="${Math.max(1, used)}" value="${esc(v.quantity)}"></label>
         <label><span>ลำดับแสดง</span><input data-f="order" type="number" value="${esc(v.order)}"></label>
       </div>
+      <div class="mini">
+        <label><span>รอบ / หมวด</span><input data-f="category" value="${esc(v.category)}" list="catList" placeholder="-"></label>
+        <label><span>ผู้สนับสนุน</span><input data-f="sponsor" value="${esc(v.sponsor)}" placeholder="-"></label>
+      </div>
       <div><div class="flabel">ผู้มีสิทธิ์ลุ้น</div><div class="pills" data-f="groups">${groupPills(v.groups)}</div></div>
     </div>
     <div class="pfoot">
@@ -518,8 +527,13 @@ function prizeCard(p) {
 }
 function renderPrizes() {
   const games = prizes.filter(p => p.kind === 'game'), items = prizes.filter(p => p.kind !== 'game');
-  const sec = (title, list) => list.length ? `<div class="prsec">${title}<span class="cnt">${list.length} รายการ</span></div><div class="prgrid">${list.map(prizeCard).join('')}</div>` : '';
-  $('prRows').innerHTML = (sec('🏆 ของรางวัล', items) + sec('🎲 เกม (สุ่มผู้เล่น)', games)) || '<p class="muted" style="margin-top:14px">ยังไม่มีรายการ เพิ่มรายการแรกด้านบน</p>';
+  const sec = (title, list) => list.length ? `<div class="prsec">${title}<span class="cnt">${list.length} รายการ • ${list.reduce((n, p) => n + (Number(p.quantity) || 0), 0)} รางวัล</span></div><div class="prgrid">${list.map(prizeCard).join('')}</div>` : '';
+  const cats = [...new Set(items.map(p => p.category || ''))];
+  const itemSecs = cats.length > 1 || cats[0]
+    ? cats.map(c => sec('🏆 ' + esc(c || 'ไม่ระบุรอบ/หมวด'), items.filter(p => (p.category || '') === c))).join('')
+    : sec('🏆 ของรางวัล', items);
+  $('prRows').innerHTML = (itemSecs + sec('🎲 เกม (สุ่มผู้เล่น)', games)) || '<p class="muted" style="margin-top:14px">ยังไม่มีรายการ เพิ่มรายการแรกด้านบน หรือนำเข้าจากไฟล์</p>';
+  $('catList').innerHTML = [...new Set(prizes.map(p => p.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
   // ฟอร์มเพิ่ม
   const keep = pillValues($('nGroups'));
   $('nGroups').innerHTML = groupPills(keep); bindPills($('nGroups'));
@@ -527,10 +541,10 @@ function renderPrizes() {
     const id = card.dataset.id, f = (n) => card.querySelector(`[data-f="${n}"]`);
     const markDirty = () => {
       const kindBtn = f('kind').querySelector('.on');
-      drafts[id] = { ...(drafts[id] || {}), name: f('name').value, quantity: f('quantity').value, order: f('order').value, kind: kindBtn ? kindBtn.dataset.k : 'prize', groups: pillValues(f('groups')) };
+      drafts[id] = { ...(drafts[id] || {}), name: f('name').value, quantity: f('quantity').value, order: f('order').value, category: f('category').value, sponsor: f('sponsor').value, kind: kindBtn ? kindBtn.dataset.k : 'prize', groups: pillValues(f('groups')) };
       card.classList.add('dirty'); card.querySelector('[data-save]').textContent = 'บันทึกการแก้ไข';
     };
-    ['name', 'quantity', 'order'].forEach(n => f(n).oninput = markDirty);
+    ['name', 'quantity', 'order', 'category', 'sponsor'].forEach(n => f(n).oninput = markDirty);
     bindSeg(f('kind'), (k) => { markDirty(); card.querySelector('.mini span').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
     bindPills(f('groups'), markDirty);
     f('img').onchange = () => {
@@ -541,7 +555,7 @@ function renderPrizes() {
     };
     card.querySelector('[data-save]').onclick = async () => {
       const d = drafts[id] || {};
-      const ok = await savePrize(id, f('name').value, f('quantity').value, f('order').value, d.file, pillValues(f('groups')), (f('kind').querySelector('.on') || {}).dataset?.k);
+      const ok = await savePrize(id, f('name').value, f('quantity').value, f('order').value, d.file, pillValues(f('groups')), (f('kind').querySelector('.on') || {}).dataset?.k, f('category').value, f('sponsor').value);
       if (ok) { delete drafts[id]; renderPrizes(); }
     };
     const del = card.querySelector('[data-delp]'); if (del) del.onclick = () => deletePrize(id);
@@ -549,7 +563,7 @@ function renderPrizes() {
   });
 }
 const isImagePreview = (s) => /^blob:/.test(String(s || ''));
-async function savePrize(id, name, qty, order, file, groups, kind) {
+async function savePrize(id, name, qty, order, file, groups, kind, category = '', sponsor = '') {
   const p = prizes.find(x => x.id === id); if (!p) return;
   name = String(name).trim(); qty = parseInt(qty, 10);
   const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0);
@@ -557,7 +571,7 @@ async function savePrize(id, name, qty, order, file, groups, kind) {
   if (qty < used) return toast(`จำนวนต้องไม่น้อยกว่า ${used} (มอบ/รอยืนยันไปแล้ว)`);
   try {
     const b = writeBatch(db);
-    const upd = { name, quantity: qty, order: Number(order) || 0, groups: groups || [] };
+    const upd = { name, quantity: qty, order: Number(order) || 0, groups: groups || [], category: String(category || '').trim(), sponsor: String(sponsor || '').trim() };
     if (!used) upd.kind = kind === 'game' ? 'game' : 'prize';
     if (file) { const data = await resizeImage(file); b.set(doc(db, P('prizeImages'), id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
     b.update(doc(db, P('prizes'), id), upd);
@@ -573,6 +587,125 @@ async function deletePrize(id) {
   if (!p || !confirm('ลบรางวัล "' + p.name + '" ?')) return;
   try { const b = writeBatch(db); b.delete(doc(db, P('prizes'), id)); b.delete(doc(db, P('prizeImages'), id)); await b.commit(); toast('ลบรางวัลแล้ว'); }
   catch (e) { showErr(e); }
+}
+
+/* ---------- นำเข้าของรางวัลจากไฟล์ ---------- */
+// คอลัมน์: รอบ/หมวด, ชื่อรางวัล, จำนวน (ไม่มี = นับ 1 ต่อแถว แล้วรวมแถวที่ซ้ำ), ผู้สนับสนุน, ลำดับ, ประเภท (prize/game), กลุ่มผู้มีสิทธิ์
+const PHEAD = {
+  category: ['category', 'round', 'รอบ', 'รอบที่', 'หมวด', 'รอบ/หมวด', 'หมวดหมู่'],
+  name: ['name', 'prize', 'prize_name', 'item', 'รายการ', 'ชื่อรางวัล', 'รางวัล', 'ของรางวัล', 'ชื่อ'],
+  quantity: ['quantity', 'qty', 'count', 'จำนวน', 'จำนวนรางวัล'],
+  sponsor: ['sponsor', 'ผู้สนับสนุน', 'สนับสนุนโดย', 'ผู้มอบ'],
+  order: ['order', 'ลำดับ', 'ลำดับแสดง'],
+  kind: ['kind', 'type', 'ประเภท'],
+  groups: ['groups', 'group', 'กลุ่ม', 'ผู้มีสิทธิ์', 'กลุ่มผู้มีสิทธิ์'],
+};
+let prImp = null;
+const cashAmt = (s) => { const m = String(s || '').replace(/,/g, '').match(/(?:เงินสด|เงินรางวัล|เงิน)\s*(\d+)\s*บาท/); return m ? m[1] : ''; };
+const nameKey = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+async function previewPrizes() {
+  const f = $('prFile').files[0]; if (!f) return;
+  let rows, tables, names;
+  try { ({ rows, tables, names } = await readTable(f)); } catch (e) { $('prFile').value = ''; return toast(e.message || 'อ่านไฟล์ไม่ได้'); }
+  $('prFile').value = '';
+  // หัวตาราง = แถว (ใน 20 แถวแรก) ที่มีคอลัมน์ชื่อรางวัล และตรงกับชื่อคอลัมน์ที่รู้จักมากที่สุด
+  const headAt = (t) => {
+    let best = -1, score = 0;
+    for (let i = 0; i < Math.min(20, t.length); i++) {
+      const h = t[i].map(normHead);
+      if (!h.some(x => PHEAD.name.includes(x))) continue;
+      const s = Object.values(PHEAD).filter(list => h.some(x => list.includes(x))).length;
+      if (s > score) { score = s; best = i; }
+    }
+    return best;
+  };
+  if (tables) {   // Excel: เลือกชีตที่มีคอลัมน์ชื่อรางวัล (หลายชีต = ให้เลือก)
+    const ok = tables.map((t, i) => headAt(t) >= 0 ? i : -1).filter(i => i >= 0);
+    if (!ok.length) return toast('ไม่พบคอลัมน์ชื่อรางวัล (name / ชื่อรางวัล / รายการ) ลองใช้เทมเพลต');
+    let pick = ok[0];
+    if (ok.length > 1) {
+      const ans = prompt('ไฟล์นี้มีหลายชีตที่เป็นรายการรางวัล พิมพ์ชื่อชีตที่ต้องการ:\n' + ok.map(i => '• ' + names[i]).join('\n'), names[ok[ok.length - 1]]);
+      if (ans == null) return;
+      const j = names.findIndex(n => n.trim() === ans.trim());
+      if (j < 0 || !ok.includes(j)) return toast('ไม่พบชีต "' + ans + '"');
+      pick = j;
+    }
+    rows = tables[pick];
+  }
+  const hi = headAt(rows);
+  if (hi < 0) return toast('ไม่พบคอลัมน์ชื่อรางวัล (name / ชื่อรางวัล / รายการ) ลองใช้เทมเพลต');
+  const hdr = rows[hi].map(normHead), col = (k) => hdr.findIndex(h => PHEAD[k].includes(h));
+  const ix = Object.fromEntries(Object.keys(PHEAD).map(k => [k, col(k)]));
+  const gByName = Object.fromEntries((settings.groups || []).map(g => [String(g.name).trim(), g.id]));
+  const map = new Map(); const bad = [];
+  const catName = (s) => String(s || '').trim().replace(/^รอบ\s*(ที่)?\s*/, 'รอบที่ ');
+  let curCat = /^รอบ/.test(String(rows[hi][0] || '').trim()) ? catName(rows[hi][0]) : '';   // ไฟล์แบบแบ่งหัวข้อ "รอบที่ 1 / รอบ 2"
+  rows.slice(hi + 1).forEach((r, i) => {
+    const get = (k) => ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '';
+    const name = get('name').replace(/\s+/g, ' ');
+    const first = String(r[0] ?? '').trim();
+    if (/^รอบ/.test(first) && (!name || PHEAD.name.includes(normHead(name)))) { curCat = catName(first); return; }
+    if (!name || PHEAD.name.includes(normHead(name))) return;
+    let category = get('category');
+    if (!category || /^\d+$/.test(category)) category = curCat;   // คอลัมน์ลำดับเลข ไม่ใช่ชื่อรอบ
+    const qty = ix.quantity >= 0 ? parseInt(get('quantity').replace(/,/g, ''), 10) : 1;
+    if (!(qty >= 1)) { bad.push(`บรรทัด ${hi + i + 2}: จำนวนไม่ถูกต้อง`); return; }
+    const sponsor = get('sponsor').replace(/\s+/g, ' ');
+    const kind = /game|เกม/i.test(get('kind')) ? 'game' : 'prize';
+    const gnames = get('groups').split(/[,;|]/).map(s => s.trim()).filter(Boolean);
+    const groups = gnames.map(n => gByName[n]).filter(Boolean);
+    const unknownG = gnames.filter(n => !gByName[n] && !/ทุกกลุ่ม|ทั้งหมด|all/i.test(n));
+    const key = [category, name, sponsor, kind, groups.join(',')].join('\u0001');
+    const o = map.get(key);
+    if (o) o.quantity += qty;
+    else map.set(key, { category, name, sponsor, kind, groups, unknownG, quantity: qty, order: ix.order >= 0 ? Number(get('order')) || null : null });
+  });
+  const items = [...map.values()];
+  if (!items.length) return toast('ไม่พบรายการของรางวัลในไฟล์');
+  // รูปจากรางวัลเดิม: ชื่อเดียวกัน หรือยอดเงินสดเท่ากัน
+  const withImg = prizes.filter(p => p.hasImage);
+  items.forEach(it => {
+    const src = withImg.find(p => nameKey(p.name) === nameKey(it.name)) || (cashAmt(it.name) && withImg.find(p => cashAmt(p.name) === cashAmt(it.name)));
+    it.imgFrom = src ? src.id : ''; it.imgFromName = src ? src.name : '';
+    it.dup = prizes.some(p => nameKey(p.name) === nameKey(it.name) && (p.category || '') === it.category && (p.sponsor || '') === it.sponsor);
+  });
+  const maxOrder = prizes.reduce((m, p) => Math.max(m, Number(p.order) || 0), 0);
+  items.forEach((it, i) => { if (it.order == null) it.order = maxOrder + i + 1; });
+  prImp = items;
+  const total = items.reduce((n, x) => n + x.quantity, 0), cats = [...new Set(items.map(x => x.category || '-'))];
+  $('prImpFile').textContent = f.name;
+  $('prImpStats').innerHTML = [['รายการ', items.length], ['รางวัลรวม', total], ['รอบ/หมวด', cats.length], ['มีรูปให้อัตโนมัติ', items.filter(x => x.imgFrom).length], ['ชื่อซ้ำกับที่มีอยู่', items.filter(x => x.dup).length]]
+    .map(([k, v]) => `<div class="stat">${k}<b>${v}</b></div>`).join('');
+  $('prImpRows').innerHTML = items.map((it, i) => `<tr><td class="note">${i + 1}</td><td>${esc(it.category || '-')}</td><td>${it.kind === 'game' ? '🎲 ' : ''}<b>${esc(it.name)}</b>${it.groups.length ? `<br><span class="note">สิทธิ์: ${esc(it.groups.map(g => (settings.groups.find(x => x.id === g) || {}).name).join(', '))}</span>` : ''}${it.unknownG.length ? `<br><span class="note bad">ไม่รู้จักกลุ่ม: ${esc(it.unknownG.join(', '))}</span>` : ''}</td>
+    <td><b>${it.quantity}</b></td><td>${esc(it.sponsor || '-')}</td><td class="note">${it.imgFrom ? '✓ ' + esc(it.imgFromName) : '-'}</td><td>${it.dup ? '<span class="status warn">ซ้ำกับที่มีอยู่</span>' : '<span class="status ok">ใหม่</span>'}</td></tr>`).join('');
+  $('prImpInfo').innerHTML = `จะเพิ่ม <b>${items.length}</b> รายการ (รวม <b>${total}</b> รางวัล) ต่อท้ายรายการเดิม ${prizes.length ? `• รายการเดิม ${prizes.length} รายการยังอยู่ ลบเองได้ที่การ์ดรางวัล` : ''}${bad.length ? `<br><span class="bad">ข้าม ${bad.length} บรรทัด: ${esc(bad.slice(0, 5).join(' • '))}</span>` : ''}${items.some(x => x.dup) ? '<br><span class="bad">มีรายการที่ชื่อ/รอบ/ผู้สนับสนุนซ้ำกับที่มีอยู่ ถ้านำเข้าจะได้ 2 รายการ</span>' : ''}`;
+  $('prImpConfirm').disabled = false;
+  $('prModal').classList.remove('hidden');
+}
+async function confirmPrizes() {
+  if (!prImp) return;
+  const items = prImp, useImg = $('prImpImg').checked, btn = $('prImpConfirm');
+  btn.disabled = true;
+  try {
+    const imgData = {};
+    if (useImg) for (const id of new Set(items.map(x => x.imgFrom).filter(Boolean))) {
+      try { const s = await getDoc(doc(db, P('prizeImages'), id)); if (s.exists()) imgData[id] = s.data().data; } catch (e) { /* ข้ามรูป */ }
+    }
+    const ops = [];
+    for (const it of items) {
+      const id = uid(), img = useImg && imgData[it.imgFrom];
+      ops.push(b => b.set(doc(db, P('prizes'), id), { name: it.name, kind: it.kind, quantity: it.quantity, order: it.order, groups: it.groups, category: it.category, sponsor: it.sponsor,
+        claimed: 0, pending: 0, hasImage: !!img, imageVer: img ? Date.now() : 0, createdAt: serverTimestamp() }));
+      if (img) ops.push(b => b.set(doc(db, P('prizeImages'), id), { data: img }));
+    }
+    // รูปเป็นข้อมูลขนาดใหญ่: แบ่ง batch ละไม่เกิน 40 รายการ กันเกินขนาด request
+    for (let i = 0; i < ops.length; i += 40) {
+      const b = writeBatch(db); ops.slice(i, i + 40).forEach(fn => fn(b)); await b.commit();
+      $('prImpInfo').textContent = `กำลังบันทึก... ${Math.min(i + 40, ops.length)}/${ops.length}`;
+    }
+    $('prModal').classList.add('hidden'); prImp = null;
+    toast(`นำเข้าของรางวัล ${items.length} รายการแล้ว`);
+  } catch (e) { showErr(e); btn.disabled = false; }
 }
 
 /* ---------------- ผู้ได้รับรางวัล ---------------- */

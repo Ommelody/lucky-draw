@@ -46,7 +46,7 @@ function renderPrizes() {
       d.innerHTML = (g ? '' : `<input type="checkbox" class="mchk" title="รวมในการสุ่มหลายรางวัล" ${checked ? 'checked' : ''} ${!r && !checked ? 'disabled' : ''}>`) + (g
         ? `<div class="grow"><b>🎲 ${esc(p.name)}</b><br><span class="note">ผู้เล่น ${p.quantity || 0} คน • เลือกแล้ว ${p.claimed || 0} • ยังขาด ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
           <span class="status ${r ? '' : 'ok'}">${r ? 'พร้อมสุ่ม' : 'ครบแล้ว'}</span>`
-        : `<div class="grow"><b>${esc(p.name)}</b><br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
+        : `<div class="grow"><b>${esc(p.name)}</b>${p.sponsor ? ` <span class="note">• ${esc(p.sponsor)}</span>` : ''}<br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
           <span class="status ${r ? '' : (p.pending ? 'warn' : 'ok')}">${r ? 'พร้อมสุ่ม' : (p.pending ? 'รอยืนยัน' : 'ครบแล้ว')}</span>`);
       const cb = d.querySelector('.mchk');
       if (cb) cb.onclick = (e) => { e.stopPropagation(); toggleMulti(p.id, cb.checked); };
@@ -55,7 +55,26 @@ function renderPrizes() {
     });
   };
   section(games.length ? '🎲 สุ่มเล่นเกม (ถูกเลือกแล้วตัดออกจากเกมถัดไป)' : '', games);
-  section(games.length ? '🏆 สุ่มรางวัล (ทุกคนมีสิทธิ์ลุ้น)' : '', items);
+  const cats = [...new Set(items.map(p => p.category || ''))];
+  if (cats.length === 1 && !cats[0]) { section(games.length ? '🏆 สุ่มรางวัล (ทุกคนมีสิทธิ์ลุ้น)' : '', items); return; }
+  // แบ่งตามรอบ/หมวด พร้อมปุ่มติ๊กทั้งหมวด (สุ่มหลายรางวัลพร้อมกัน)
+  cats.forEach(c => {
+    const list = items.filter(p => (p.category || '') === c);
+    const open = list.filter(p => remaining(p) > 0);
+    const h = document.createElement('div'); h.className = 'catrow';
+    const allOn = open.length && open.every(p => multi.includes(p.id));
+    h.innerHTML = `<h3>🏆 ${esc(c || 'ไม่ระบุรอบ/หมวด')} <span class="note">${list.length} รายการ • เหลือ ${list.reduce((n, p) => n + remaining(p), 0)} รางวัล</span></h3>
+      ${open.length ? `<button class="darkbtn small">${allOn ? 'ยกเลิกติ๊กทั้งหมวด' : 'ติ๊กทั้งหมวด'}</button>` : ''}`;
+    const btn = h.querySelector('button');
+    if (btn) btn.onclick = () => {
+      if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
+      const ids = open.map(p => p.id);
+      multi = allOn ? multi.filter(x => !ids.includes(x)) : [...new Set([...multi, ...ids])];
+      afterMultiChange();
+    };
+    box.appendChild(h);
+    section('', list);
+  });
 }
 
 async function selectPrize(id) {
@@ -76,7 +95,7 @@ async function selectPrize(id) {
   renderPrizes(); renderSel(); loadImg(p);
   try {
     await setDoc(stageRef(), {
-      phase: 'ready', prizeId: p.id, prizeName: p.name, kind: isGame(p) ? 'game' : 'prize', hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
+      phase: 'ready', prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), kind: isGame(p) ? 'game' : 'prize', hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
       roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me
     });
   } catch (e) { showErr(e); }
@@ -149,7 +168,7 @@ async function draw() {
     const sample = pool.slice(0, 80).map(x => String(x.name || ''));
     const count = Math.min(n, pool.length);
     const prevNames = winners.filter(w => game ? w.status === 'picked' : (w.status === 'claimed' || w.status === 'pending')).map(w => w.name);
-    const base = { kind, prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me };
+    const base = { kind, prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings), roundId, pool: sample, prevNames, by: me };
 
     // จอ Display เริ่มหมุนทันที
     await setDoc(stageRef(), { ...base, phase: 'spinning', count, winners: [], updatedAt: serverTimestamp() });
@@ -207,7 +226,7 @@ async function draw() {
   } catch (e) {
     showErr(e);
     if (spinning) {
-      setDoc(stageRef(), { phase: 'ready', kind, prizeId: p.id, prizeName: p.name, hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
+      setDoc(stageRef(), { phase: 'ready', kind, prizeId: p.id, prizeName: p.name, sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, groupNames: groupLabel(p, settings),
         roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).catch(() => {});
     }
   } finally { busy = false; renderSel(); }
@@ -287,7 +306,7 @@ function renderMulti() {
   $('doneTPanel').classList.toggle('hidden', !done.length);
   $('doneList').innerHTML = done.map(w => `<div class="wrow"><div>${tag(w)} <b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span></div><span class="status ok">รับสิทธิ์แล้ว</span></div>`).join('');
 }
-const itemInfo = (p, count) => ({ prizeId: p.id, prizeName: String(p.name || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, count });
+const itemInfo = (p, count) => ({ prizeId: p.id, prizeName: String(p.name || ''), sponsor: String(p.sponsor || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, count });
 function pushMultiReady(delay = 400) {
   clearTimeout(mReadyTimer);
   mReadyTimer = setTimeout(() => {

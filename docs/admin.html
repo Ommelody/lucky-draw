@@ -127,6 +127,11 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="row between"><h2 style="margin:0">ของรางวัล &amp; เกม</h2>
       <span class="note">🎲 เกม: ผู้ถูกเลือกไม่ซ้ำในเกมถัดไป ไม่ต้องยืนยันสิทธิ์ • 🏆 รางวัล: ทุกคนลุ้นได้ ได้แล้วคัดออก</span></div>
 
+    <div class="row" style="margin:10px 0 4px">
+      <a class="btnlink darkbtn small" href="templates/prizes-template.xlsx" download="prizes-template.xlsx">เทมเพลตของรางวัล (Excel)</a>
+      <div class="field"><label for="prFile" style="margin-top:0">นำเข้าของรางวัลจากไฟล์ Excel / CSV (แสดงให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="prFile" accept=".xlsx,.xls,.csv,.txt"></div>
+    </div>
+
     <!-- เพิ่มรายการใหม่ -->
     <div class="pcard addcard" id="addCard">
       <label class="imgtile" title="เลือกรูป (ไม่บังคับ)">
@@ -141,6 +146,11 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
           <label><span id="nQtyLbl">จำนวนรางวัล</span><input id="nQty" type="number" min="1" value="1"></label>
           <label><span>ลำดับแสดง</span><input id="nOrder" type="number" value="1"></label>
         </div>
+        <div class="mini">
+          <label><span>รอบ / หมวด</span><input id="nCat" placeholder="เช่น รอบที่ 1" list="catList"></label>
+          <label><span>ผู้สนับสนุน</span><input id="nSponsor" placeholder="ไม่บังคับ"></label>
+        </div>
+        <datalist id="catList"></datalist>
         <div><div class="flabel">ผู้มีสิทธิ์ลุ้น</div><div class="pills" id="nGroups"></div></div>
       </div>
       <div class="pfoot"><span class="note">ระบบย่อรูปให้อัตโนมัติ</span><button class="gold" id="addPrize">＋ เพิ่มรายการ</button></div>
@@ -241,6 +251,21 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="row" style="justify-content:flex-end;margin-top:8px">
       <button class="darkbtn" id="impCancel">ยกเลิก</button>
       <button class="gold" id="impConfirm">ยืนยันนำเข้า</button>
+    </div>
+  </div>
+</div>
+<div id="prModal" class="modal hidden">
+  <div class="panel" style="width:min(1100px,100%);max-height:92vh;display:flex;flex-direction:column">
+    <div class="row between"><h2 style="margin:0">ตรวจสอบของรางวัลก่อนนำเข้า</h2><span id="prImpFile" class="note"></span></div>
+    <div id="prImpStats" class="grid" style="margin:12px 0"></div>
+    <div class="tablewrap" style="flex:1;max-height:none;min-height:200px">
+      <table><thead><tr><th>#</th><th>รอบ/หมวด</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ผู้สนับสนุน</th><th>รูป</th><th>สถานะ</th></tr></thead><tbody id="prImpRows"></tbody></table>
+    </div>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="prImpImg" checked> ใช้รูปจากรางวัลเดิมที่ชื่อ/ยอดเงินเดียวกันให้อัตโนมัติ (เช่น รูปเงินรางวัล 500 บาท)</label>
+    <p id="prImpInfo" class="note"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:8px">
+      <button class="darkbtn" id="prImpCancel">ยกเลิก</button>
+      <button class="gold" id="prImpConfirm">ยืนยันนำเข้า</button>
     </div>
   </div>
 </div>

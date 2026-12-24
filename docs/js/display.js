@@ -60,6 +60,8 @@ function handle(s) {
   showScreen('vPrize');
   const multi = s.kind === 'multi';
   $('pName').textContent = s.prizeName || '';
+  $('pSponsor').textContent = s.kind !== 'multi' && s.sponsor ? 'สนับสนุนโดย ' + s.sponsor : '';
+  $('pSponsor').classList.toggle('hidden', !(s.kind !== 'multi' && s.sponsor));
   $('mReady').classList.add('hidden');
   if (multi) { watchPrize(null); $('pImg').classList.add('hidden'); loadItemImages(s); $('pMeta').textContent = multiMeta(s); }
   else { watchPrize(s.prizeId); setImage(s); }
@@ -144,7 +146,7 @@ function imgBox(it) { const src = itemImg(it); return `<div class="mimg" data-im
 function multiCard(it, w) {
   const st = w.status === 'claimed' ? 'claimed' : w.status === 'forfeited' ? 'forfeited' : '';
   const badge = st === 'claimed' ? '✓ รับรางวัลแล้ว' : st === 'forfeited' ? 'สละสิทธิ์' : '';
-  return `<div class="wcard ${st}">${imgBox(it)}<div class="mprize">${esc(it.prizeName || w.prizeName || '')}</div>
+  return `<div class="wcard ${st}">${imgBox(it)}<div class="mprize">${esc(it.prizeName || w.prizeName || '')}</div>${it.sponsor ? `<div class="msp">สนับสนุนโดย ${esc(it.sponsor)}</div>` : ''}
     <div class="mwho"><div class="wname">${esc(w.name)}</div><div class="wdept">${esc(w.department || '') || '&nbsp;'}</div>${w.code ? `<div class="wcode">${esc(w.code)}</div>` : ''}${badge ? `<div class="wbadge">${badge}</div>` : ''}</div></div>`;
 }
 function renderReadyTiles(s) {
@@ -154,7 +156,7 @@ function renderReadyTiles(s) {
   box.style.setProperty('--msize', n <= 2 ? 'clamp(24px,3vw,52px)' : n <= 4 ? 'clamp(20px,2.3vw,40px)' : 'clamp(16px,1.7vw,30px)');
   box.style.maxWidth = n <= 1 ? '40vw' : n <= 2 ? '64vw' : '';
   box.style.margin = n <= 2 ? '2vw auto 0' : '';
-  box.innerHTML = items.map(it => `<div class="mtile">${imgBox(it)}<div class="mname">${esc(it.prizeName)}</div><div class="mqty">จำนวน ${it.count || 0} รางวัล</div></div>`).join('')
+  box.innerHTML = items.map(it => `<div class="mtile">${imgBox(it)}<div class="mname">${esc(it.prizeName)}</div>${it.sponsor ? `<div class="msp">สนับสนุนโดย ${esc(it.sponsor)}</div>` : ''}<div class="mqty">จำนวน ${it.count || 0} รางวัล</div></div>`).join('')
     || '<p class="pmeta">ยังไม่ได้เลือกรางวัล</p>';
   box.classList.remove('hidden');
 }
@@ -163,14 +165,18 @@ function sizeGrid(n, multi = false) {
   const g = $('wGrid');
   if (multi) {
     // จัดให้พอดีจอ: ไม่เกิน 5 ใบเรียงแถวเดียว, มากกว่า 16 ใบ = ไม่แสดงรูป (เหลือแถบชื่อรางวัล + ชื่อผู้โชคดี)
-    const cols = n <= 5 ? n : n <= 10 ? 5 : n <= 16 ? 6 : n <= 24 ? 6 : n <= 40 ? 8 : 10;
-    const size = n <= 1 ? 'clamp(36px,5vw,90px)' : n <= 3 ? 'clamp(26px,3vw,54px)' : n <= 5 ? 'clamp(20px,2.3vw,40px)' : n <= 10 ? 'clamp(16px,1.8vw,32px)' : n <= 24 ? 'clamp(14px,1.5vw,26px)' : 'clamp(12px,1.15vw,20px)';
+    const dense = n > 40;   // มากกว่า 40 คน = แบบแถว "รางวัล | ชื่อ" ให้พอดีจอ
+    const cols = dense ? (n <= 60 ? 3 : n <= 100 ? 5 : n <= 150 ? 6 : 7) : n <= 5 ? n : n <= 10 ? 5 : n <= 24 ? 6 : 8;
+    const size = dense ? (n <= 60 ? 'clamp(12px,1.25vw,22px)' : n <= 100 ? 'clamp(11px,1vw,18px)' : 'clamp(10px,.85vw,15px)')
+      : n <= 1 ? 'clamp(36px,5vw,90px)' : n <= 3 ? 'clamp(26px,3vw,54px)' : n <= 5 ? 'clamp(20px,2.3vw,40px)' : n <= 10 ? 'clamp(16px,1.8vw,32px)' : n <= 24 ? 'clamp(14px,1.5vw,26px)' : 'clamp(12px,1.15vw,20px)';
+    g.classList.toggle('dense', dense); $('vPrize').classList.toggle('dense', dense);
     g.style.setProperty('--cols', cols); g.style.setProperty('--wsize', size);
     g.style.setProperty('--mratio', n <= 5 ? '4/3' : n <= 10 ? '16/10' : '2/1');
     g.style.maxWidth = n <= 1 ? '42vw' : n <= 2 ? '64vw' : n <= 3 ? '82vw' : '';
     g.style.marginLeft = g.style.marginRight = n <= 3 ? 'auto' : '';
     return n > 16;
   }
+  $('vPrize').classList.remove('dense');
   g.style.maxWidth = ''; g.style.marginLeft = g.style.marginRight = '';
   const cols = n <= 1 ? 1 : n <= 2 ? 2 : n <= 4 ? 2 : n <= 6 ? 3 : n <= 12 ? 4 : n <= 20 ? 5 : 6;
   const size = n <= 1 ? 'clamp(40px,7.5vw,128px)' : n <= 4 ? 'clamp(28px,4.4vw,76px)' : n <= 12 ? 'clamp(20px,2.8vw,48px)' : 'clamp(16px,1.9vw,32px)';
@@ -188,7 +194,7 @@ function startRoll(s) {
   if (s.kind === 'multi') {
     const slots = []; (s.items || []).forEach(it => { for (let i = 0; i < (it.count || 0); i++) slots.push(it); });
     const compact = sizeGrid(slots.length || n, true);
-    g.className = 'wgrid multi rolling' + (compact || !slots.some(it => it.hasImage) ? ' noimg' : '');
+    g.className = 'wgrid multi rolling' + (compact || !slots.some(it => it.hasImage) ? ' noimg' : '') + (slots.length > 40 ? ' dense' : '');
     g.innerHTML = slots.map(it => multiCard(it, { name: '...', department: '' })).join('');
   } else {
     g.className = 'wgrid rolling';
@@ -227,7 +233,7 @@ function renderWinners(s, fx) {
   if (s.kind === 'multi') {
     const compact = sizeGrid(list.length, true);
     const byId = Object.fromEntries((s.items || []).map(it => [it.prizeId, it]));
-    g.className = 'wgrid multi' + (fx ? ' reveal' : '') + (compact || !(s.items || []).some(it => it.hasImage) ? ' noimg' : '');
+    g.className = 'wgrid multi' + (fx ? ' reveal' : '') + (compact || !(s.items || []).some(it => it.hasImage) ? ' noimg' : '') + (list.length > 40 ? ' dense' : '');
     g.innerHTML = list.map(w => multiCard(byId[w.prizeId] || { prizeId: w.prizeId, prizeName: w.prizeName }, w)).join('');
     $('pLabel').textContent = list.length > 1 ? `ขอแสดงความยินดีกับผู้โชคดีทั้ง ${list.length} ท่าน` : 'ขอแสดงความยินดี';
     $('vPrev').classList.add('hidden');

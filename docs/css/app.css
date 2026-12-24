@@ -243,3 +243,19 @@ body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{
 .mready .mtile .mqty{color:var(--muted);font-size:calc(var(--msize,2.2vw)*.6);padding:0 .8vw .8vw}
 .vprize.multi .pmeta{display:none}
 .wgrid.multi.noimg .mprize{font-size:calc(var(--wsize,4vw)*.62)}
+
+.catrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 4px;position:sticky;top:0;z-index:2;background:var(--panel);padding:6px 0}
+.catrow h3{margin:0}
+.wgrid.multi .msp,.mready .msp{color:var(--muted);font-size:calc(var(--wsize,3vw)*.32);padding:.25vw .6vw 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mready .msp{font-size:calc(var(--msize,2.2vw)*.55);padding:0 .8vw}
+.psponsor{color:var(--gold2);opacity:.85}
+
+/* ผู้โชคดีจำนวนมาก (>40): แถว รางวัล | ชื่อ */
+.wgrid.multi.dense{gap:.35vw .7vw;margin-top:1vw}
+.wgrid.multi.dense .wcard{flex-direction:row;align-items:stretch;border-radius:10px;min-height:0}
+.wgrid.multi.dense .mimg,.wgrid.multi.dense .msp,.wgrid.multi.dense .wdept,.wgrid.multi.dense .wcode,.wgrid.multi.dense .wbadge{display:none}
+.wgrid.multi.dense .mprize{flex:0 0 44%;display:flex;align-items:center;font-size:calc(var(--wsize)*.78);padding:.3vw .5vw}
+.wgrid.multi.dense .mwho{flex:1;min-width:0;padding:.3vw .6vw;display:flex;align-items:center}
+.wgrid.multi.dense .wname{font-size:var(--wsize);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.wgrid.multi.dense .wcard.claimed .mwho::after{content:"✓";color:var(--green);margin-left:.4vw;font-weight:800}
+.vprize.multi.dense .pname{display:none}
