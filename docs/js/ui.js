@@ -141,3 +141,27 @@ export function confetti(canvas) {
     if (Date.now() < end) requestAnimationFrame(frame); else ctx.clearRect(0, 0, canvas.width, canvas.height);
   })();
 }
+
+/* ---------- เลขลำดับรางวัล (ตามไฟล์ Excel ที่ติดป้ายไว้กับของ) ---------- */
+/** "1-30, 45" -> [1..30, 45] */
+export function parseSeq(s) {
+  const out = [];
+  String(s ?? '').replace(/[–—~]/g, '-').split(/[,;/\s]+/).forEach(part => {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/);
+    if (!m) return;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    if (b >= a && b - a < 2000) for (let i = a; i <= b; i++) out.push(i);
+  });
+  return [...new Set(out)];
+}
+/** [1..30, 45] -> "1-30, 45" */
+export function seqText(nums) {
+  const n = [...new Set((nums || []).map(Number).filter(Number.isFinite))].sort((a, b) => a - b);
+  if (!n.length) return '';
+  const out = []; let s = n[0], p = n[0];
+  for (const x of n.slice(1)) { if (x === p + 1) { p = x; continue; } out.push(s === p ? `${s}` : `${s}-${p}`); s = p = x; }
+  out.push(s === p ? `${s}` : `${s}-${p}`);
+  return out.join(', ');
+}
+/** ป้ายลำดับของผู้โชคดี เช่น "รอบที่ 1 • ลำดับที่ 31" */
+export const seqLabel = (w) => (w && w.seq != null && w.seq !== '') ? `${w.seqCat ? w.seqCat + ' • ' : ''}ลำดับที่ ${w.seq}` : '';

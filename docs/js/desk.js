@@ -5,7 +5,7 @@ import { collection, doc, getDoc, onSnapshot, query, where } from 'https://www.g
 import { gate } from './gate.js';
 import { liveTheme } from './live-theme.js';
 import { decide, watchSelfClaims } from './ops.js';
-import { $, esc, toast, showErr, fmtTime, normCode, validCode, toDate } from './ui.js';
+import { $, esc, toast, showErr, fmtTime, normCode, validCode, toDate, seqLabel } from './ui.js';
 
 let me = '', pend = [], scanner = null, lastCode = '';
 const STATUS_TH = { pending: 'รอยืนยัน', claimed: 'รับสิทธิ์แล้ว', forfeited: 'สละสิทธิ์', cancelled: 'ยกเลิก' };
@@ -16,7 +16,7 @@ gate(['admin', 'controller'], 'จุดรับรางวัล (เจ้�
   watchSelfClaims(c => { toast('รหัส ' + c.code + ' ยืนยันรับสิทธิ์จากมือถือแล้ว'); if (c.code === lastCode) lookup(lastCode); });
   onSnapshot(query(collection(db, P('winners')), where('status', '==', 'pending')), snap => {
     pend = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (toDate(a.drawnAt) || 0) - (toDate(b.drawnAt) || 0));
+      .sort((a, b) => (toDate(a.drawnAt) || 0) - (toDate(b.drawnAt) || 0) || String(a.seqCat || '').localeCompare(String(b.seqCat || '')) || (Number(a.seq) || 0) - (Number(b.seq) || 0));
     renderPend();
   }, showErr);
   $('form').onsubmit = (e) => { e.preventDefault(); lookup($('code').value); };
@@ -27,7 +27,7 @@ gate(['admin', 'controller'], 'จุดรับรางวัล (เจ้�
 function renderPend() {
   $('pendCount').textContent = pend.length + ' คน';
   $('pendList').innerHTML = pend.length ? pend.map(w => `<div class="wrow">
-      <div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span><br><span style="color:var(--gold2)">${esc(w.prizeName)}</span> <span class="note">${esc(fmtTime(w.drawnAt))}</span></div>
+      <div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span><br><span style="color:var(--gold2)">${esc(w.prizeName)}</span>${seqLabel(w) ? ` <span class="seqtag">${esc(seqLabel(w))}</span>` : ''} <span class="note">${esc(fmtTime(w.drawnAt))}</span></div>
       <div class="row"><button class="okbtn small" data-claim="${esc(w.id)}">รับสิทธิ์</button><button class="danger small" data-forfeit="${esc(w.id)}">สละสิทธิ์</button></div></div>`).join('')
     : '<p class="muted">ไม่มีผู้รอยืนยัน</p>';
   bindButtons($('pendList'));
@@ -61,7 +61,7 @@ async function lookup(raw) {
     if (!w) body = '<p class="muted" style="font-size:18px">ไม่ได้รับรางวัล</p>';
     else {
       const wid = w.roundId + '_' + code;
-      body = `<div class="muted">รางวัล</div><div class="big">${esc(w.prizeName)}</div>
+      body = `<div class="muted">รางวัล</div><div class="big">${esc(w.prizeName)}</div>${seqLabel(w) ? `<div class="seqbig">${esc(seqLabel(w))}</div><br>` : ''}
         <span class="status ${w.status === 'claimed' ? 'ok' : w.status === 'pending' ? 'warn' : 'bad'}">${STATUS_TH[w.status] || esc(w.status)}</span>
         ${w.status === 'pending' ? `<div class="row" style="justify-content:center;margin-top:16px"><button class="okbtn" data-claim="${esc(wid)}" style="font-size:18px;padding:14px 28px">รับสิทธิ์</button><button class="danger" data-forfeit="${esc(wid)}">สละสิทธิ์</button></div>` : ''}`;
     }

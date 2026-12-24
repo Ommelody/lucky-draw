@@ -268,3 +268,9 @@ body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{
 .cattabs button .n{opacity:.75;font-weight:600;margin-left:4px;font-size:12px}
 .plscroll{max-height:calc(100vh - 300px);overflow:auto;padding-right:4px;margin-top:8px}
 @media(max-width:900px){.plscroll{max-height:none}}
+
+.seqtag{display:inline-block;background:var(--gold);color:#2a1700;font-weight:800;border-radius:8px;padding:1px 8px;font-size:13px;margin-top:2px}
+.seqbig{display:inline-block;background:var(--gold);color:#2a1700;font-weight:900;border-radius:10px;padding:4px 14px;font-size:22px;margin:6px 0}
+
+.wseq{display:inline-block;background:var(--gold);color:#2a1700;font-weight:900;border-radius:8px;padding:.1vw .6vw;font-size:calc(var(--wsize,4vw)*.32);margin-bottom:.3vw}
+.wgrid.multi .mseq{background:#2a1700;color:var(--gold2);border-radius:6px;padding:0 .35vw;margin-right:.35vw;font-weight:900}

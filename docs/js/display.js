@@ -146,7 +146,7 @@ function imgBox(it) { const src = itemImg(it); return `<div class="mimg" data-im
 function multiCard(it, w) {
   const st = w.status === 'claimed' ? 'claimed' : w.status === 'forfeited' ? 'forfeited' : '';
   const badge = st === 'claimed' ? '✓ รับรางวัลแล้ว' : st === 'forfeited' ? 'สละสิทธิ์' : '';
-  return `<div class="wcard ${st}">${imgBox(it)}<div class="mprize">${esc(it.prizeName || w.prizeName || '')}</div>${it.sponsor ? `<div class="msp">สนับสนุนโดย ${esc(it.sponsor)}</div>` : ''}
+  return `<div class="wcard ${st}">${imgBox(it)}<div class="mprize">${w.seq != null ? `<span class="mseq">#${esc(w.seq)}</span>` : ''}${esc(it.prizeName || w.prizeName || '')}</div>${it.sponsor ? `<div class="msp">สนับสนุนโดย ${esc(it.sponsor)}</div>` : ''}
     <div class="mwho"><div class="wname">${esc(w.name)}</div><div class="wdept">${esc(w.department || '') || '&nbsp;'}</div>${w.code ? `<div class="wcode">${esc(w.code)}</div>` : ''}${badge ? `<div class="wbadge">${badge}</div>` : ''}</div></div>`;
 }
 function renderReadyTiles(s) {
@@ -246,7 +246,7 @@ function renderWinners(s, fx) {
   g.innerHTML = list.map(w => {
     const st = w.status === 'claimed' ? 'claimed' : (w.status === 'forfeited' || w.status === 'absent') ? 'forfeited' : '';
     const badge = st === 'claimed' ? '✓ รับรางวัลแล้ว' : w.status === 'absent' ? 'ไม่อยู่' : st === 'forfeited' ? 'สละสิทธิ์' : '';
-    return `<div class="wcard ${st}"><div class="wname">${esc(w.name)}</div><div class="wdept">${esc(w.department || '')}</div>
+    return `<div class="wcard ${st}">${w.seq != null ? `<div class="wseq">ลำดับที่ ${esc(w.seq)}</div>` : ''}<div class="wname">${esc(w.name)}</div><div class="wdept">${esc(w.department || '')}</div>
       <div class="wcode">${esc(w.code)}</div>${badge ? `<div class="wbadge">${badge}</div>` : ''}</div>`;
   }).join('');
   $('pLabel').textContent = s.kind === 'game'

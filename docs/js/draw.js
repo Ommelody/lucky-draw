@@ -6,7 +6,7 @@ import {
 import { gate } from './gate.js';
 import { liveTheme } from './live-theme.js';
 import { decide, watchSelfClaims } from './ops.js';
-import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS } from './ui.js';
+import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS, seqLabel } from './ui.js';
 
 const stageRef = () => doc(db, P('stage'), 'current');
 let me = '', prizes = [], sel = null, catFilter = null, multi = [], mCounts = {}, mLast = {}, mReadyTimer = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
@@ -164,7 +164,7 @@ function renderSel() {
   $('drawBtn').textContent = busy ? 'กำลังหมุน...' : ((p.claimed || pend.length) ? `สุ่มเพิ่ม (ยังขาด ${r})` : 'เริ่มหมุน');
 
   $('pendPanel').classList.toggle('hidden', !pend.length);
-  $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
+  $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span>${stg(w)}<br><span class="note">${esc(w.department || '')}</span></div>
     <div class="row"><button class="okbtn small" data-claim="${esc(w.id)}">รับสิทธิ์</button><button class="danger small" data-forfeit="${esc(w.id)}">สละสิทธิ์</button></div></div>`).join('');
   $('pendList').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => decideBtn(b.dataset.claim, 'claimed', b));
   $('pendList').querySelectorAll('[data-forfeit]').forEach(b => b.onclick = () => {
@@ -172,7 +172,7 @@ function renderSel() {
   });
 
   $('doneTPanel').classList.toggle('hidden', !done.length);
-  $('doneList').innerHTML = done.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span></div><span class="status ok">รับสิทธิ์แล้ว ${esc(fmtTime(w.decidedAt))}</span></div>`).join('');
+  $('doneList').innerHTML = done.map(w => `<div class="wrow"><div><b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span>${stg(w)}</div><span class="status ok">รับสิทธิ์แล้ว ${esc(fmtTime(w.decidedAt))}</span></div>`).join('');
 }
 
 async function draw() {
@@ -220,6 +220,7 @@ async function draw() {
         out.push({ code: s.id, name: String(d.name || ''), department: String(d.department || '') });
       }
       if (!out.length) throw new Error('ไม่มีผู้มีสิทธิ์เหลืออยู่');
+      if (!game) await assignSeqs(tx, p.id, pd, out);
       if (game) {
         // สุ่มเล่นเกม: ถูกเลือกทันที ไม่ต้องยืนยันรับสิทธิ์
         const gm = { itemId: p.id, itemName: String(pd.name || ''), roundId, at: serverTimestamp() };
@@ -237,9 +238,9 @@ async function draw() {
       }
       const win = { prizeId: p.id, prizeName: String(pd.name || ''), status: 'pending', roundId, at: serverTimestamp() };
       out.forEach(w => {
-        tx.update(doc(db, P('people'), w.code), { win });
+        tx.update(doc(db, P('people'), w.code), { win: { ...win, ...seqOf(w) } });
         tx.set(doc(db, P('winners'), roundId + '_' + w.code), {
-          code: w.code, name: w.name, department: w.department, prizeId: p.id, prizeName: win.prizeName,
+          code: w.code, name: w.name, department: w.department, prizeId: p.id, prizeName: win.prizeName, ...seqOf(w),
           roundId, status: 'pending', drawnAt: serverTimestamp(), drawnBy: me, decidedAt: null, decidedBy: null
         });
       });
@@ -258,6 +259,19 @@ async function draw() {
   } finally { busy = false; renderSel(); }
 }
 
+const stg = (w) => w.seq != null ? ` <span class="seqtag">${esc(seqLabel(w))}</span>` : '';
+/* ---------- เลขลำดับรางวัล: แจกเลขที่ยังว่าง (ไม่ซ้ำกับผู้ที่รอยืนยัน/รับแล้ว) ---------- */
+const seqOf = (w) => (w.seq != null ? { seq: w.seq, seqCat: w.seqCat || '' } : {});
+async function assignSeqs(tx, prizeId, pd, list) {
+  const nums = (pd.seqNos || []).map(Number).filter(Number.isFinite);
+  if (!nums.length) return;
+  const known = winners.filter(w => w.prizeId === prizeId && w.seq != null && (w.status === 'pending' || w.status === 'claimed'));
+  const snaps = await Promise.all(known.map(w => tx.get(doc(db, P('winners'), w.id))));   // ยืนยันสถานะล่าสุดจากเซิร์ฟเวอร์
+  const used = new Set(snaps.filter(s => s.exists() && ['pending', 'claimed'].includes(s.data().status)).map(s => Number(s.data().seq)));
+  const free = nums.filter(n => !used.has(n));
+  list.forEach((w, i) => { if (free[i] != null) { w.seq = free[i]; w.seqCat = String(pd.category || ''); } });
+}
+
 /* ================= สุ่มหลายรางวัลพร้อมกัน ================= */
 function toggleMulti(id, on) {
   if (busy) { toast('กำลังสุ่มอยู่ กรุณารอสักครู่'); renderPrizes(); return; }
@@ -269,10 +283,16 @@ function afterMultiChange() {
   if (unsubW) { unsubW(); unsubW = null; }
   if (multi.length) {
     watchPool('prize');
-    unsubW = onSnapshot(query(collection(db, P('winners')), where('prizeId', 'in', multi.slice(0, 30))), snap => {
-      winners = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.type !== 'game');
-      renderSel();
-    }, showErr);
+    const parts = {}, subs = [];
+    for (let i = 0; i < multi.length; i += 30) {   // Firestore 'in' รับได้ครั้งละ 30 ค่า
+      const ids = multi.slice(i, i + 30), key = i;
+      subs.push(onSnapshot(query(collection(db, P('winners')), where('prizeId', 'in', ids)), snap => {
+        parts[key] = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.type !== 'game');
+        winners = Object.values(parts).flat();
+        renderSel();
+      }, showErr));
+    }
+    unsubW = () => subs.forEach(u => u());
     multi.forEach(id => { const p = prizes.find(x => x.id === id); if (p) loadThumb(p); });
   }
   renderPrizes(); renderSel();
@@ -320,7 +340,7 @@ function renderMulti() {
   // ผู้ได้รับ/รอยืนยัน ของรางวัลที่เลือก (แสดงชื่อรางวัลกำกับ)
   const pend = winners.filter(w => w.status === 'pending').sort((a, b) => String(a.prizeName).localeCompare(String(b.prizeName), 'th') || String(a.name).localeCompare(String(b.name), 'th'));
   const done = winners.filter(w => w.status === 'claimed');
-  const tag = (w) => `<span class="gtag">${esc(w.prizeName)}</span>`;
+  const tag = (w) => `<span class="gtag">${esc(w.prizeName)}</span>${w.seq != null ? ` <span class="seqtag">${esc(seqLabel(w))}</span>` : ''}`;
   $('pendPanel').classList.toggle('hidden', !pend.length);
   $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div>${tag(w)} <b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
     <div class="row"><button class="okbtn small" data-claim="${esc(w.id)}">รับสิทธิ์</button><button class="danger small" data-forfeit="${esc(w.id)}">สละสิทธิ์</button></div></div>`).join('');
@@ -405,13 +425,14 @@ async function drawMulti() {
       if (!out.length) throw new Error('ไม่มีผู้มีสิทธิ์เหลืออยู่');
       const pos = Object.fromEntries(items.map((x, i) => [x.p.id, i]));
       out.sort((a, b) => pos[a.prizeId] - pos[b.prizeId]);
+      for (const x of items) { const ws = out.filter(w => w.prizeId === x.p.id); if (ws.length && pdata[x.p.id]) await assignSeqs(tx, x.p.id, pdata[x.p.id], ws); }
       const per = {};
       out.forEach(w => {
         const pd = pdata[w.prizeId]; w.prizeName = String(pd.name || '');
         per[w.prizeId] = (per[w.prizeId] || 0) + 1;
-        tx.update(doc(db, P('people'), w.code), { win: { prizeId: w.prizeId, prizeName: w.prizeName, status: 'pending', roundId, at: serverTimestamp() } });
+        tx.update(doc(db, P('people'), w.code), { win: { prizeId: w.prizeId, prizeName: w.prizeName, status: 'pending', roundId, at: serverTimestamp(), ...seqOf(w) } });
         tx.set(doc(db, P('winners'), roundId + '_' + w.code), {
-          code: w.code, name: w.name, department: w.department, prizeId: w.prizeId, prizeName: w.prizeName,
+          code: w.code, name: w.name, department: w.department, prizeId: w.prizeId, prizeName: w.prizeName, ...seqOf(w),
           roundId, status: 'pending', drawnAt: serverTimestamp(), drawnBy: me, decidedAt: null, decidedBy: null
         });
       });

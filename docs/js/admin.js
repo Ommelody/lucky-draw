@@ -9,7 +9,8 @@ import { gate } from './gate.js';
 import { liveTheme } from './live-theme.js';
 import { watchSelfClaims } from './ops.js';
 import {
-  $, esc, toast, showErr, fmtTime, maskPhone, validCode, normCode, parseCsv, toCsv, download, resizeImage, isImageData, uid, siteBase, groupLabel, DEFAULT_SETTINGS
+  $, esc, toast, showErr, fmtTime, maskPhone, validCode, normCode, parseCsv, toCsv, download, resizeImage, isImageData, uid, siteBase, groupLabel, DEFAULT_SETTINGS,
+  parseSeq, seqText, seqLabel,
 } from './ui.js';
 import { PRESETS, DEFAULT_THEME } from './theme.js';
 
@@ -491,7 +492,7 @@ function bindSeg(seg, onChange) {
 }
 function prizeCard(p) {
   const d = drafts[p.id] || {};
-  const v = { name: d.name ?? p.name, quantity: d.quantity ?? p.quantity ?? 1, order: d.order ?? p.order ?? 0, kind: d.kind ?? (p.kind === 'game' ? 'game' : 'prize'), groups: d.groups ?? (p.groups || []), category: d.category ?? (p.category || ''), sponsor: d.sponsor ?? (p.sponsor || '') };
+  const v = { name: d.name ?? p.name, quantity: d.quantity ?? p.quantity ?? 1, order: d.order ?? p.order ?? 0, kind: d.kind ?? (p.kind === 'game' ? 'game' : 'prize'), groups: d.groups ?? (p.groups || []), category: d.category ?? (p.category || ''), sponsor: d.sponsor ?? (p.sponsor || ''), seq: d.seq ?? seqText(p.seqNos) };
   const key = p.id + ':' + (p.imageVer || 0);
   if (p.hasImage && !(key in imgs)) prizeThumb(p);
   const src = d.preview || imgs[key];
@@ -513,6 +514,7 @@ function prizeCard(p) {
         <label><span>รอบ / หมวด</span><input data-f="category" value="${esc(v.category)}" list="catList" placeholder="-"></label>
         <label><span>ผู้สนับสนุน</span><input data-f="sponsor" value="${esc(v.sponsor)}" placeholder="-"></label>
       </div>
+      ${game ? '' : `<div class="mini"><label style="grid-column:1/-1"><span>ลำดับรางวัลในไฟล์ (เช่น 1-30, 45)</span><input data-f="seq" value="${esc(v.seq)}" placeholder="-"></label></div>`}
       <div><div class="flabel">ผู้มีสิทธิ์ลุ้น</div><div class="pills" data-f="groups">${groupPills(v.groups)}</div></div>
     </div>
     <div class="pfoot">
@@ -545,10 +547,10 @@ function renderPrizes() {
     const id = card.dataset.id, f = (n) => card.querySelector(`[data-f="${n}"]`);
     const markDirty = () => {
       const kindBtn = f('kind').querySelector('.on');
-      drafts[id] = { ...(drafts[id] || {}), name: f('name').value, quantity: f('quantity').value, order: f('order').value, category: f('category').value, sponsor: f('sponsor').value, kind: kindBtn ? kindBtn.dataset.k : 'prize', groups: pillValues(f('groups')) };
+      drafts[id] = { ...(drafts[id] || {}), name: f('name').value, quantity: f('quantity').value, order: f('order').value, category: f('category').value, sponsor: f('sponsor').value, seq: f('seq') ? f('seq').value : '', kind: kindBtn ? kindBtn.dataset.k : 'prize', groups: pillValues(f('groups')) };
       card.classList.add('dirty'); card.querySelector('[data-save]').textContent = 'บันทึกการแก้ไข';
     };
-    ['name', 'quantity', 'order', 'category', 'sponsor'].forEach(n => f(n).oninput = markDirty);
+    ['name', 'quantity', 'order', 'category', 'sponsor', 'seq'].forEach(n => { if (f(n)) f(n).oninput = markDirty; });
     bindSeg(f('kind'), (k) => { markDirty(); card.querySelector('.mini span').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
     bindPills(f('groups'), markDirty);
     f('img').onchange = () => {
@@ -559,7 +561,7 @@ function renderPrizes() {
     };
     card.querySelector('[data-save]').onclick = async () => {
       const d = drafts[id] || {};
-      const ok = await savePrize(id, f('name').value, f('quantity').value, f('order').value, d.file, pillValues(f('groups')), (f('kind').querySelector('.on') || {}).dataset?.k, f('category').value, f('sponsor').value);
+      const ok = await savePrize(id, f('name').value, f('quantity').value, f('order').value, d.file, pillValues(f('groups')), (f('kind').querySelector('.on') || {}).dataset?.k, f('category').value, f('sponsor').value, f('seq') ? f('seq').value : null);
       if (ok) { delete drafts[id]; renderPrizes(); }
     };
     const del = card.querySelector('[data-delp]'); if (del) del.onclick = () => deletePrize(id);
@@ -567,7 +569,7 @@ function renderPrizes() {
   });
 }
 const isImagePreview = (s) => /^blob:/.test(String(s || ''));
-async function savePrize(id, name, qty, order, file, groups, kind, category = '', sponsor = '') {
+async function savePrize(id, name, qty, order, file, groups, kind, category = '', sponsor = '', seq = null) {
   const p = prizes.find(x => x.id === id); if (!p) return;
   name = String(name).trim(); qty = parseInt(qty, 10);
   const used = (Number(p.claimed) || 0) + (Number(p.pending) || 0);
@@ -576,6 +578,11 @@ async function savePrize(id, name, qty, order, file, groups, kind, category = ''
   try {
     const b = writeBatch(db);
     const upd = { name, quantity: qty, order: Number(order) || 0, groups: groups || [], category: String(category || '').trim(), sponsor: String(sponsor || '').trim() };
+    if (seq != null) {
+      const nums = parseSeq(seq);
+      if (nums.length && nums.length !== qty && !confirm(`เลขลำดับมี ${nums.length} เลข แต่จำนวนรางวัลคือ ${qty} ต้องการบันทึกต่อหรือไม่?`)) return false;
+      upd.seqNos = nums;
+    }
     if (!used) upd.kind = kind === 'game' ? 'game' : 'prize';
     if (file) { const data = await resizeImage(file); b.set(doc(db, P('prizeImages'), id), { data }); upd.hasImage = true; upd.imageVer = Date.now(); }
     b.update(doc(db, P('prizes'), id), upd);
@@ -603,6 +610,7 @@ const PHEAD = {
   order: ['order', 'ลำดับ', 'ลำดับแสดง'],
   kind: ['kind', 'type', 'ประเภท'],
   groups: ['groups', 'group', 'กลุ่ม', 'ผู้มีสิทธิ์', 'กลุ่มผู้มีสิทธิ์'],
+  seq: ['seq', 'seq_no', 'ลำดับในชีท 2569', 'ลำดับในชีท', 'ลำดับในไฟล์', 'ลำดับใน excel', 'ลำดับรางวัล', 'เลขลำดับ', 'เลขที่รางวัล'],
 };
 let prImp = null;
 const cashAmt = (s) => { const m = String(s || '').replace(/,/g, '').match(/(?:เงินสด|เงินรางวัล|เงิน)\s*(\d+)\s*บาท/); return m ? m[1] : ''; };
@@ -659,10 +667,12 @@ async function previewPrizes() {
     const gnames = get('groups').split(/[,;|]/).map(s => s.trim()).filter(Boolean);
     const groups = gnames.map(n => gByName[n]).filter(Boolean);
     const unknownG = gnames.filter(n => !gByName[n] && !/ทุกกลุ่ม|ทั้งหมด|all/i.test(n));
+    // เลขลำดับรางวัล: คอลัมน์ลำดับ (เช่น "1-30") หรือเลขในคอลัมน์แรกของไฟล์แบบหนึ่งแถวต่อหนึ่งรางวัล
+    const seq = ix.seq >= 0 ? parseSeq(get('seq')) : (ix.quantity < 0 && /^\d+$/.test(first) ? [Number(first)] : []);
     const key = [category, name, sponsor, kind, groups.join(',')].join('\u0001');
     const o = map.get(key);
-    if (o) o.quantity += qty;
-    else map.set(key, { category, name, sponsor, kind, groups, unknownG, quantity: qty, order: ix.order >= 0 ? Number(get('order')) || null : null });
+    if (o) { o.quantity += qty; o.seqNos.push(...seq); }
+    else map.set(key, { category, name, sponsor, kind, groups, unknownG, quantity: qty, seqNos: seq, order: ix.order >= 0 ? Number(get('order')) || null : null });
   });
   const items = [...map.values()];
   if (!items.length) return toast('ไม่พบรายการของรางวัลในไฟล์');
@@ -671,7 +681,12 @@ async function previewPrizes() {
   items.forEach(it => {
     const src = withImg.find(p => nameKey(p.name) === nameKey(it.name)) || (cashAmt(it.name) && withImg.find(p => cashAmt(p.name) === cashAmt(it.name)));
     it.imgFrom = src ? src.id : ''; it.imgFromName = src ? src.name : '';
-    it.dup = prizes.some(p => nameKey(p.name) === nameKey(it.name) && (p.category || '') === it.category && (p.sponsor || '') === it.sponsor);
+    const same = prizes.filter(p => nameKey(p.name) === nameKey(it.name) && (p.category || '') === it.category && (p.sponsor || '') === it.sponsor);
+    it.dup = same.length > 0;
+    it.seqNos = [...new Set(it.seqNos)].sort((a, b) => a - b);
+    it.seqBad = it.seqNos.length > 0 && it.seqNos.length !== it.quantity;
+    // รายการเดิมที่ยังไม่มีเลขลำดับ/ลำดับต่างไป = อัปเดตให้ (ไม่สร้างใหม่)
+    it.updIds = same.filter(p => seqText(p.seqNos) !== seqText(it.seqNos) || (it.order != null && Number(p.order) !== Number(it.order))).map(p => p.id);
   });
   const maxOrder = prizes.reduce((m, p) => Math.max(m, Number(p.order) || 0), 0);
   items.forEach((it, i) => { if (it.order == null) it.order = maxOrder + i + 1; });
@@ -681,16 +696,18 @@ async function previewPrizes() {
   $('prImpStats').innerHTML = [['รายการ', items.length], ['รางวัลรวม', total], ['รอบ/หมวด', cats.length], ['มีรูปให้อัตโนมัติ', items.filter(x => x.imgFrom).length], ['ชื่อซ้ำกับที่มีอยู่', items.filter(x => x.dup).length]]
     .map(([k, v]) => `<div class="stat">${k}<b>${v}</b></div>`).join('');
   $('prImpRows').innerHTML = items.map((it, i) => `<tr><td class="note">${i + 1}</td><td>${esc(it.category || '-')}</td><td>${it.kind === 'game' ? '🎲 ' : ''}<b>${esc(it.name)}</b>${it.groups.length ? `<br><span class="note">สิทธิ์: ${esc(it.groups.map(g => (settings.groups.find(x => x.id === g) || {}).name).join(', '))}</span>` : ''}${it.unknownG.length ? `<br><span class="note bad">ไม่รู้จักกลุ่ม: ${esc(it.unknownG.join(', '))}</span>` : ''}</td>
-    <td><b>${it.quantity}</b></td><td>${esc(it.sponsor || '-')}</td><td class="note">${it.imgFrom ? '✓ ' + esc(it.imgFromName) : '-'}</td><td>${it.dup ? '<span class="status warn">ซ้ำกับที่มีอยู่</span>' : '<span class="status ok">ใหม่</span>'}</td></tr>`).join('');
-  $('prImpInfo').innerHTML = `จะเพิ่ม <b>${items.length}</b> รายการ (รวม <b>${total}</b> รางวัล) ต่อท้ายรายการเดิม ${prizes.length ? `• รายการเดิม ${prizes.length} รายการยังอยู่ ลบเองได้ที่การ์ดรางวัล` : ''}${bad.length ? `<br><span class="bad">ข้าม ${bad.length} บรรทัด: ${esc(bad.slice(0, 5).join(' • '))}</span>` : ''}${items.some(x => x.dup) ? '<br><span class="bad">มีรายการที่ชื่อ/รอบ/ผู้สนับสนุนซ้ำกับที่มีอยู่ ถ้านำเข้าจะได้ 2 รายการ</span>' : ''}`;
+    <td><b>${it.quantity}</b></td><td>${esc(it.sponsor || '-')}</td><td class="note">${esc(seqText(it.seqNos) || '-')}${it.seqBad ? '<br><span class="bad">จำนวนเลขไม่ตรงกับจำนวนรางวัล</span>' : ''}</td><td class="note">${it.imgFrom ? '✓ ' + esc(it.imgFromName) : '-'}</td><td>${it.dup ? (it.updIds.length ? '<span class="status warn">มีอยู่แล้ว • อัปเดตลำดับ</span>' : '<span class="status warn">มีอยู่แล้ว</span>') : '<span class="status ok">ใหม่</span>'}</td></tr>`).join('');
+  $('prImpInfo').innerHTML = `${items.some(x => x.updIds.length) ? `รายการที่มีอยู่แล้ว ${items.filter(x => x.updIds.length).length} รายการ จะได้รับการอัปเดตเลขลำดับ (เมื่อติ๊ก "ข้ามรายการที่ซ้ำ") • ` : ''}ไฟล์มี <b>${items.length}</b> รายการ (รวม <b>${total}</b> รางวัล) ${prizes.length && !items.some(x => x.dup) ? `• รายการเดิม ${prizes.length} รายการยังอยู่ ลบเองได้ที่การ์ดรางวัล` : ''}${bad.length ? `<br><span class="bad">ข้าม ${bad.length} บรรทัด: ${esc(bad.slice(0, 5).join(' • '))}</span>` : ''}${items.some(x => x.dup) ? '<br><span class="bad">มีรายการที่ชื่อ/รอบ/ผู้สนับสนุนซ้ำกับที่มีอยู่ ถ้าไม่ติ๊ก "ข้ามรายการที่ซ้ำ" จะได้ 2 รายการ</span>' : ''}`;
   $('prImpConfirm').disabled = false;
   $('prSkipWrap').classList.toggle('hidden', !items.some(x => x.dup));
   $('prModal').classList.remove('hidden');
 }
 async function confirmPrizes() {
   if (!prImp) return;
-  const items = $('prImpSkip').checked ? prImp.filter(x => !x.dup) : prImp, useImg = $('prImpImg').checked, btn = $('prImpConfirm');
-  if (!items.length) { $('prModal').classList.add('hidden'); prImp = null; return toast('ทุกรายการมีอยู่แล้ว ไม่ได้นำเข้าเพิ่ม'); }
+  const skip = $('prImpSkip').checked;
+  const items = skip ? prImp.filter(x => !x.dup) : prImp, useImg = $('prImpImg').checked, btn = $('prImpConfirm');
+  const upds = skip ? prImp.filter(x => x.dup && x.updIds.length) : [];
+  if (!items.length && !upds.length) { $('prModal').classList.add('hidden'); prImp = null; return toast('ทุกรายการมีอยู่แล้ว ไม่มีอะไรต้องเปลี่ยน'); }
   btn.disabled = true;
   try {
     const imgData = {};
@@ -698,9 +715,10 @@ async function confirmPrizes() {
       try { const s = await getDoc(doc(db, P('prizeImages'), id)); if (s.exists()) imgData[id] = s.data().data; } catch (e) { /* ข้ามรูป */ }
     }
     const ops = [];
+    upds.forEach(it => it.updIds.forEach(id => ops.push(b => b.update(doc(db, P('prizes'), id), { seqNos: it.seqNos, ...(it.order != null ? { order: it.order } : {}) }))));
     for (const it of items) {
       const id = uid(), img = useImg && imgData[it.imgFrom];
-      ops.push(b => b.set(doc(db, P('prizes'), id), { name: it.name, kind: it.kind, quantity: it.quantity, order: it.order, groups: it.groups, category: it.category, sponsor: it.sponsor,
+      ops.push(b => b.set(doc(db, P('prizes'), id), { name: it.name, kind: it.kind, quantity: it.quantity, order: it.order, groups: it.groups, category: it.category, sponsor: it.sponsor, seqNos: it.seqNos,
         claimed: 0, pending: 0, hasImage: !!img, imageVer: img ? Date.now() : 0, createdAt: serverTimestamp() }));
       if (img) ops.push(b => b.set(doc(db, P('prizeImages'), id), { data: img }));
     }
@@ -710,7 +728,7 @@ async function confirmPrizes() {
       $('prImpInfo').textContent = `กำลังบันทึก... ${Math.min(i + 40, ops.length)}/${ops.length}`;
     }
     $('prModal').classList.add('hidden'); prImp = null;
-    toast(`นำเข้าของรางวัล ${items.length} รายการแล้ว`);
+    toast(`นำเข้าของรางวัล ${items.length} รายการ` + (upds.length ? ` • อัปเดตลำดับ ${upds.length} รายการ` : '') + ' แล้ว');
   } catch (e) { showErr(e); btn.disabled = false; }
 }
 
@@ -743,7 +761,7 @@ async function dedupePrizes() {
 function renderWinners() {
   const f = $('wFilter').value;
   const list = winners.filter(w => !f || w.status === f);
-  $('wRows').innerHTML = list.map(w => `<tr><td class="note">${esc(fmtTime(w.drawnAt))}</td><td>${w.type === 'game' ? '🎲 ' : ''}${esc(w.prizeName)}</td><td>${esc(w.code)}</td>
+  $('wRows').innerHTML = list.map(w => `<tr><td class="note">${esc(fmtTime(w.drawnAt))}</td><td>${w.type === 'game' ? '🎲 ' : ''}${esc(w.prizeName)}${seqLabel(w) ? `<br><span class="seqtag">${esc(seqLabel(w))}</span>` : ''}</td><td>${esc(w.code)}</td>
     <td>${esc(w.name)}<br><span class="note">${esc(w.department || '')}</span></td>
     <td><span class="status ${STATUS_CLS[w.status] || ''}">${STATUS_TH[w.status] || esc(w.status)}</span>${w.decidedBy ? `<br><span class="note">${esc(w.decidedBy)}</span>` : ''}</td>
     <td>${w.status !== 'cancelled' ? `<button class="darkbtn small" data-restore="${esc(w.id)}">${w.type === 'game' ? 'ยกเลิก (ให้สุ่มเกมได้อีก)' : 'คืนสิทธิ์'}</button>` : ''}</td></tr>`).join('')
@@ -778,9 +796,9 @@ async function restoreWinner(id) {
 }
 async function exportWinners() {
   await Promise.all([ensureWinners(), ensurePeople()]);
-  const rows = [['drawn_at', 'type', 'prize', 'employee_code', 'full_name', 'department', 'phone', 'status', 'decided_at', 'decided_by']];
+  const rows = [['drawn_at', 'type', 'prize', 'round', 'seq_no', 'employee_code', 'full_name', 'department', 'phone', 'status', 'decided_at', 'decided_by']];
   winners.filter(w => !$('wFilter').value || w.status === $('wFilter').value)
-    .forEach(w => rows.push([fmtTime(w.drawnAt), w.type === 'game' ? 'game' : 'prize', w.prizeName, w.code, w.name, w.department, (privates[w.code] || {}).phone || '', STATUS_TH[w.status] || w.status, fmtTime(w.decidedAt), w.decidedBy || '']));
+    .forEach(w => rows.push([fmtTime(w.drawnAt), w.type === 'game' ? 'game' : 'prize', w.prizeName, w.seqCat || '', w.seq ?? '', w.code, w.name, w.department, (privates[w.code] || {}).phone || '', STATUS_TH[w.status] || w.status, fmtTime(w.decidedAt), w.decidedBy || '']));
   download('winners.csv', toCsv(rows));
 }
 

@@ -2,7 +2,7 @@
 import { restConfigured, restGet, restSelfClaim } from './rest.js';
 import { setupOrg, orgName, orgs } from './public-org.js';
 import { initTheme, restTheme } from './rest-theme.js';
-import { $, esc, toast, errMsg, normCode, validCode, isImageData, confetti, DEFAULT_SETTINGS } from './ui.js';
+import { $, esc, toast, errMsg, normCode, validCode, isImageData, confetti, DEFAULT_SETTINGS, seqLabel } from './ui.js';
 
 let settings = { ...DEFAULT_SETTINGS }, ready = null;
 initTheme('result');
@@ -34,7 +34,7 @@ async function renderSelfClaim(code, p, w) {
   const out = $('result');
   const sent = await restGet('claims/' + w.roundId + '_' + code).catch(() => null);
   out.innerHTML = box(`<div class="muted">ยินดีด้วย คุณ${esc(p.name)}</div><div style="margin-top:6px">คุณได้รับรางวัล</div><div id="rImg"></div>
-    <div class="big">${esc(w.prizeName)}</div>
+    <div class="big">${esc(w.prizeName)}</div>${seqLabel(w) ? `<div class="seqbig">${esc(seqLabel(w))}</div>` : ''}
     ${sent ? '<p class="ok" style="font-size:18px">✓ ส่งคำยืนยันแล้ว ระบบกำลังบันทึก</p>'
            : '<button class="gold" id="claimBtn" style="width:100%;margin-top:14px;font-size:18px">ยืนยันรับสิทธิ์</button><p class="note">กดยืนยันเพื่อรับสิทธิ์ หากไม่ยืนยันตามเวลาที่กำหนด อาจถูกสละสิทธิ์</p>'}`);
   loadPrizeImg(w.prizeId);
@@ -72,7 +72,7 @@ async function check(raw) {
     if (w && w.status === 'pending' && selfMode) { await renderSelfClaim(code, p, w); return; }
     if (!settings.resultsOpen) { out.innerHTML = closedMsg(); return; }
     if (w && w.status === 'claimed') {
-      out.innerHTML = box(`<div class="muted">ยินดีด้วย คุณ${esc(p.name)}</div><div style="margin-top:6px">ได้รับรางวัล</div><div id="rImg"></div><div class="big">${esc(w.prizeName)}</div>`);
+      out.innerHTML = box(`<div class="muted">ยินดีด้วย คุณ${esc(p.name)}</div><div style="margin-top:6px">ได้รับรางวัล</div><div id="rImg"></div><div class="big">${esc(w.prizeName)}</div>${seqLabel(w) ? `<div class="seqbig">${esc(seqLabel(w))}</div>` : ''}`);
       confetti($('confetti'));
       loadPrizeImg(w.prizeId);
     } else if (w && w.status === 'pending') {
