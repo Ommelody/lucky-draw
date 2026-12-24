@@ -26,7 +26,7 @@ if (requireConfig()) {
   onSnapshot(doc(db, P('stage'), 'current'), s => { lastStage = s.data() || { phase: 'idle' }; handle(lastStage); first = false; updateClaimQr(); }, () => {});
 }
 
-const SCREENS = ['vWelcome', 'vCheckin', 'vSummary', 'vPrize'];
+const SCREENS = ['vWelcome', 'vCheckin', 'vSummary', 'vRules', 'vPrize'];
 function showScreen(id) { SCREENS.forEach(x => $(x).classList.toggle('hidden', x !== id)); if (id !== 'vPrize') $('vClaim').classList.add('hidden'); }
 const siteBase = () => location.href.replace(/[^/]*([?#].*)?$/, '');
 
@@ -36,6 +36,13 @@ function showCheckin() {
     $('checkinQr').src = q.createDataURL(10, 2);
   }
   showScreen('vCheckin');
+}
+function showRules() {
+  if (window.qrcode && !$('rulesQr').src) {
+    const q = window.qrcode(0, 'M'); q.addData(withOrg(siteBase() + 'result.html')); q.make();
+    $('rulesQr').src = q.createDataURL(8, 2);
+  }
+  showScreen('vRules');
 }
 function showSummary(s) {
   const list = (s.summary || []).filter(b => (b.names || []).length);
@@ -50,10 +57,11 @@ function showSummary(s) {
 }
 
 function handle(s) {
-  if (s.phase === 'checkin' || s.phase === 'summary' || !s.phase || s.phase === 'idle' || !s.prizeId) {
+  if (s.phase === 'checkin' || s.phase === 'summary' || s.phase === 'rules' || !s.phase || s.phase === 'idle' || !s.prizeId) {
     stopRoll(); view = { mode: 'idle', roundId: null, pending: null }; watchPrize(null);
     if (s.phase === 'checkin') showCheckin();
     else if (s.phase === 'summary') showSummary(s);
+    else if (s.phase === 'rules') showRules();
     else showScreen('vWelcome');
     return;
   }

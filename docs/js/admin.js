@@ -956,7 +956,7 @@ async function deleteGroup(id) {
 
 /* ---------------- เลือกจอ Display ---------------- */
 function screenName(d) {
-  return ({ idle: 'หน้าต้อนรับ', checkin: 'QR เช็คอิน', summary: 'สรุปผู้ได้รับรางวัล', ready: 'รางวัล ' + (d.prizeName || ''), spinning: 'กำลังหมุน ' + (d.prizeName || ''), revealed: 'ผลรางวัล ' + (d.prizeName || '') })[d.phase || 'idle'] || 'หน้าต้อนรับ';
+  return ({ idle: 'หน้าต้อนรับ', checkin: 'QR เช็คอิน', summary: 'สรุปผู้ได้รับรางวัล', rules: 'กติกาการรับรางวัล', ready: 'รางวัล ' + (d.prizeName || ''), spinning: 'กำลังหมุน ' + (d.prizeName || ''), revealed: 'ผลรางวัล ' + (d.prizeName || '') })[d.phase || 'idle'] || 'หน้าต้อนรับ';
 }
 function renderScreenPrizes() {
   $('screenPrizes').innerHTML = prizes.map(p => `<button class="darkbtn" data-sp="${esc(p.id)}">${p.kind === 'game' ? '🎲 ' : ''}${esc(p.name)}<br><span class="note">${p.claimed || 0}/${p.quantity || 0} • ${esc(groupLabel(p, settings))}</span></button>`).join('') || '<p class="muted">ยังไม่มีรางวัล</p>';

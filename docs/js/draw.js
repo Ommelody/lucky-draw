@@ -33,6 +33,7 @@ gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีก�
   $('rClose').onclick = () => { roundView = null; watchMulti(); };   // ปิดเฉพาะเครื่องนี้ (จอ Display ยังแสดงผลเดิม)
   $('rMore').onclick = () => { if (!roundView) return; const ids = roundView.ids.filter(id => { const p = prizes.find(x => x.id === id); return p && remaining(p) > 0; }); if (!ids.length) return toast('รางวัลในรอบนี้ครบแล้ว'); roundView = null; multi = ids; afterMultiChange(); };
   $('claimAll').onclick = claimAll;
+  $('rulesBtn').onclick = () => setDoc(stageRef(), { phase: 'rules', updatedAt: serverTimestamp(), by: me, client: CID }).then(() => toast('จอ Display แสดงกติกาการรับรางวัลแล้ว')).catch(showErr);
   $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me, client: CID }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
 });
 
@@ -335,7 +336,7 @@ function applyStage(st) {
   lastStageKey = key;
   if (busy) return;   // เครื่องนี้กำลังสุ่มเอง
   const ph = st.phase || 'idle';
-  if (ph === 'idle' || ph === 'checkin' || ph === 'summary') {
+  if (ph === 'idle' || ph === 'checkin' || ph === 'summary' || ph === 'rules') {
     if (multi.length || roundView || sel) { multi = []; roundView = null; sel = null; if (unsubW) { unsubW(); unsubW = null; } watchedKey = ''; winners = []; renderPrizes(); renderSel(); }
     return;
   }
