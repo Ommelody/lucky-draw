@@ -1,4 +1,4 @@
-import { P } from './org.js';
+import { P, ORG } from './org.js';
 import { db } from './fb.js';
 import {
   collection, doc, getDoc, getDocs, getDocsFromServer, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, where
@@ -9,7 +9,7 @@ import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS } from './ui.js';
 
 const stageRef = () => doc(db, P('stage'), 'current');
-let me = '', prizes = [], sel = null, multi = [], mCounts = {}, mLast = {}, mReadyTimer = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
+let me = '', prizes = [], sel = null, catFilter = null, multi = [], mCounts = {}, mLast = {}, mReadyTimer = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
 const imgCache = {};
 const isGame = (p) => p && p.kind === 'game';      // รายการเกม: สุ่มผู้เล่น (คัดออกแยกจากของรางวัล)
 const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claimed) || 0) - (Number(p.pending) || 0));
@@ -25,6 +25,7 @@ gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีก�
   watchSelfClaims(c => toast('ผู้โชคดีรหัส ' + c.code + ' ยืนยันรับสิทธิ์แล้ว'));
   $('drawBtn').onclick = draw;
   $('mDrawBtn').onclick = drawMulti;
+  $('prSearch').oninput = () => renderPrizes();
   $('mClear').onclick = () => { multi = []; afterMultiChange(); };
   $('claimAll').onclick = claimAll;
   $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
@@ -49,32 +50,57 @@ function renderPrizes() {
         : `<div class="grow"><b>${esc(p.name)}</b>${p.sponsor ? ` <span class="note">• ${esc(p.sponsor)}</span>` : ''}<br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
           <span class="status ${r ? '' : (p.pending ? 'warn' : 'ok')}">${r ? 'พร้อมสุ่ม' : (p.pending ? 'รอยืนยัน' : 'ครบแล้ว')}</span>`);
       const cb = d.querySelector('.mchk');
-      if (cb) cb.onclick = (e) => { e.stopPropagation(); toggleMulti(p.id, cb.checked); };
+      if (cb) cb.onclick = (e) => { e.stopPropagation(); try { toggleMulti(p.id, cb.checked); } catch (err) { showErr(err); } };
       d.onclick = () => selectPrize(p.id);
       box.appendChild(d);
     });
   };
-  section(games.length ? '🎲 สุ่มเล่นเกม (ถูกเลือกแล้วตัดออกจากเกมถัดไป)' : '', games);
+  const hasCats = items.some(p => p.category);
+  renderCatBar(games, items);
+  const q = hasCats ? ($('prSearch').value || '').trim().toLowerCase() : '';
+  if (!q && (!hasCats || catFilter === '__game')) section(games.length ? '🎲 สุ่มเล่นเกม (ถูกเลือกแล้วตัดออกจากเกมถัดไป)' : '', games);
+  const hit = (p) => !q || (String(p.name) + ' ' + (p.sponsor || '')).toLowerCase().includes(q);
   const cats = [...new Set(items.map(p => p.category || ''))];
-  if (cats.length === 1 && !cats[0]) { section(games.length ? '🏆 สุ่มรางวัล (ทุกคนมีสิทธิ์ลุ้น)' : '', items); return; }
-  // แบ่งตามรอบ/หมวด พร้อมปุ่มติ๊กทั้งหมวด (สุ่มหลายรางวัลพร้อมกัน)
-  cats.forEach(c => {
-    const list = items.filter(p => (p.category || '') === c);
-    const open = list.filter(p => remaining(p) > 0);
-    const h = document.createElement('div'); h.className = 'catrow';
-    const allOn = open.length && open.every(p => multi.includes(p.id));
-    h.innerHTML = `<h3>🏆 ${esc(c || 'ไม่ระบุรอบ/หมวด')} <span class="note">${list.length} รายการ • เหลือ ${list.reduce((n, p) => n + remaining(p), 0)} รางวัล</span></h3>
-      ${open.length ? `<button class="darkbtn small">${allOn ? 'ยกเลิกติ๊กทั้งหมวด' : 'ติ๊กทั้งหมวด'}</button>` : ''}`;
-    const btn = h.querySelector('button');
-    if (btn) btn.onclick = () => {
-      if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
-      const ids = open.map(p => p.id);
-      multi = allOn ? multi.filter(x => !ids.includes(x)) : [...new Set([...multi, ...ids])];
-      afterMultiChange();
-    };
-    box.appendChild(h);
-    section('', list);
+  if (cats.length === 1 && !cats[0] && !q) { section(games.length ? '🏆 สุ่มรางวัล (ทุกคนมีสิทธิ์ลุ้น)' : '', items); return; }
+  const list = (q ? items : items.filter(p => (p.category || '') === catFilter)).filter(hit);
+  const glist = games.filter(hit);
+  if (q) { section(glist.length ? '🎲 เกม' : '', glist); section(`🔎 ผลค้นหา "${q}" (${list.length})`, list); if (!list.length && !glist.length) box.insertAdjacentHTML('beforeend', '<p class="muted">ไม่พบรางวัลที่ค้นหา</p>'); return; }
+  if (catFilter === '__game') return;
+  section('', list);
+}
+
+/* แท็บรอบ/หมวด (แสดงทีละหมวด) + ติ๊กทั้งหมวด */
+function renderCatBar(games, items) {
+  const cats = [...new Set(items.map(p => p.category || ''))];
+  const hasCats = cats.some(Boolean);
+  $('catBar').classList.toggle('hidden', !hasCats);
+  if (!hasCats) return;
+  const keys = [...cats, ...(games.length ? ['__game'] : [])];
+  if (catFilter == null || !keys.includes(catFilter)) {
+    let saved = null; try { saved = localStorage.getItem('ld_cat:' + ORG); } catch (e) { /* ignore */ }
+    catFilter = keys.includes(saved) ? saved : (cats.find(c => items.some(p => (p.category || '') === c && remaining(p) > 0)) ?? keys[0]);
+  }
+  const left = (c) => items.filter(p => (p.category || '') === c).reduce((n, p) => n + remaining(p), 0);
+  $('catTabs').innerHTML = keys.map(k => k === '__game'
+    ? `<button data-cat="__game" class="${catFilter === k ? 'on' : ''}">🎲 เกม<span class="n">${games.length}</span></button>`
+    : `<button data-cat="${esc(k)}" class="${catFilter === k ? 'on' : ''}">${esc(k || 'ไม่ระบุรอบ')}<span class="n">เหลือ ${left(k)}</span></button>`).join('');
+  $('catTabs').querySelectorAll('[data-cat]').forEach(b => b.onclick = () => {
+    catFilter = b.dataset.cat; $('prSearch').value = '';
+    try { localStorage.setItem('ld_cat:' + ORG, catFilter); } catch (e) { /* ignore */ }
+    renderPrizes(); $('prizeList').scrollTop = 0;
   });
+  const open = items.filter(p => (p.category || '') === catFilter && remaining(p) > 0);
+  const allOn = open.length > 0 && open.every(p => multi.includes(p.id));
+  const tb = $('tickCat');
+  tb.classList.toggle('hidden', catFilter === '__game');
+  tb.disabled = !open.length;
+  tb.textContent = allOn ? 'ยกเลิกติ๊กทั้งหมวด' : `ติ๊กทั้งหมวด (${open.length})`;
+  tb.onclick = () => {
+    if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
+    const ids = open.map(p => p.id);
+    multi = allOn ? multi.filter(x => !ids.includes(x)) : [...new Set([...multi, ...ids])];
+    try { afterMultiChange(); } catch (e) { showErr(e); }
+  };
 }
 
 async function selectPrize(id) {

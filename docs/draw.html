@@ -19,7 +19,11 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="panel">
       <h2>1. เลือกรางวัล</h2>
       <p class="note">คลิกที่รางวัล = สุ่มทีละรางวัล • <b>ติ๊กช่อง ☐ หน้ารางวัล</b> = สุ่มหลายรางวัลพร้อมกันในการหมุนครั้งเดียว • จอ Display จะแสดงรางวัลที่เลือกทันที</p>
-      <div id="prizeList" class="plist"><p class="muted">กำลังโหลด...</p></div>
+      <div id="catBar" class="catbar hidden">
+        <div id="catTabs" class="cattabs"></div>
+        <div class="row" style="gap:8px;margin-top:8px"><div class="field" style="flex:1;margin:0"><input id="prSearch" placeholder="ค้นหารางวัล / ผู้สนับสนุน"></div><button class="darkbtn small" id="tickCat">ติ๊กทั้งหมวด</button></div>
+      </div>
+      <div id="prizeList" class="plist plscroll"><p class="muted">กำลังโหลด...</p></div>
     </div>
 
     <div>

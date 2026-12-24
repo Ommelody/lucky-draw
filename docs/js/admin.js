@@ -69,6 +69,7 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('prFile').onchange = previewPrizes;
   $('prImpCancel').onclick = () => { $('prModal').classList.add('hidden'); prImp = null; };
   $('prImpConfirm').onclick = confirmPrizes;
+  $('dedupe').onclick = dedupePrizes;
   $('prModal').addEventListener('click', (e) => { if (e.target === $('prModal')) { $('prModal').classList.add('hidden'); prImp = null; } });
   bindSeg($('nKindSeg'), (k) => { $('nKind').value = k; $('nQtyLbl').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
   $('nImg').onchange = () => { const f = $('nImg').files[0]; if (!f) return; $('nImgPrev').src = URL.createObjectURL(f); $('nImgPrev').classList.remove('hidden'); };
@@ -533,6 +534,9 @@ function renderPrizes() {
     ? cats.map(c => sec('🏆 ' + esc(c || 'ไม่ระบุรอบ/หมวด'), items.filter(p => (p.category || '') === c))).join('')
     : sec('🏆 ของรางวัล', items);
   $('prRows').innerHTML = (itemSecs + sec('🎲 เกม (สุ่มผู้เล่น)', games)) || '<p class="muted" style="margin-top:14px">ยังไม่มีรายการ เพิ่มรายการแรกด้านบน หรือนำเข้าจากไฟล์</p>';
+  const nd = dupPrizes().length;
+  $('dupNote').classList.toggle('hidden', !nd);
+  $('dupNote').textContent = nd ? `⚠ มีของรางวัลซ้ำ ${nd} รายการ (น่าจะนำเข้าไฟล์ซ้ำ) กด "ลบรายการซ้ำ" เพื่อเก็บไว้รายการละ 1 ชุด` : '';
   $('catList').innerHTML = [...new Set(prizes.map(p => p.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
   // ฟอร์มเพิ่ม
   const keep = pillValues($('nGroups'));
@@ -680,11 +684,13 @@ async function previewPrizes() {
     <td><b>${it.quantity}</b></td><td>${esc(it.sponsor || '-')}</td><td class="note">${it.imgFrom ? '✓ ' + esc(it.imgFromName) : '-'}</td><td>${it.dup ? '<span class="status warn">ซ้ำกับที่มีอยู่</span>' : '<span class="status ok">ใหม่</span>'}</td></tr>`).join('');
   $('prImpInfo').innerHTML = `จะเพิ่ม <b>${items.length}</b> รายการ (รวม <b>${total}</b> รางวัล) ต่อท้ายรายการเดิม ${prizes.length ? `• รายการเดิม ${prizes.length} รายการยังอยู่ ลบเองได้ที่การ์ดรางวัล` : ''}${bad.length ? `<br><span class="bad">ข้าม ${bad.length} บรรทัด: ${esc(bad.slice(0, 5).join(' • '))}</span>` : ''}${items.some(x => x.dup) ? '<br><span class="bad">มีรายการที่ชื่อ/รอบ/ผู้สนับสนุนซ้ำกับที่มีอยู่ ถ้านำเข้าจะได้ 2 รายการ</span>' : ''}`;
   $('prImpConfirm').disabled = false;
+  $('prSkipWrap').classList.toggle('hidden', !items.some(x => x.dup));
   $('prModal').classList.remove('hidden');
 }
 async function confirmPrizes() {
   if (!prImp) return;
-  const items = prImp, useImg = $('prImpImg').checked, btn = $('prImpConfirm');
+  const items = $('prImpSkip').checked ? prImp.filter(x => !x.dup) : prImp, useImg = $('prImpImg').checked, btn = $('prImpConfirm');
+  if (!items.length) { $('prModal').classList.add('hidden'); prImp = null; return toast('ทุกรายการมีอยู่แล้ว ไม่ได้นำเข้าเพิ่ม'); }
   btn.disabled = true;
   try {
     const imgData = {};
@@ -706,6 +712,31 @@ async function confirmPrizes() {
     $('prModal').classList.add('hidden'); prImp = null;
     toast(`นำเข้าของรางวัล ${items.length} รายการแล้ว`);
   } catch (e) { showErr(e); btn.disabled = false; }
+}
+
+const prizeKey = (p) => [p.kind === 'game' ? 'game' : 'prize', p.category || '', nameKey(p.name), (p.sponsor || '').trim(), Number(p.quantity) || 0, (p.groups || []).slice().sort().join(',')].join('\u0001');
+function dupPrizes() {
+  const seen = new Map(), extra = [];
+  [...prizes].sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.id).localeCompare(String(b.id))).forEach(p => {
+    const k = prizeKey(p);
+    if (!seen.has(k)) { seen.set(k, p); return; }
+    const keep = seen.get(k), used = (p) => (Number(p.claimed) || 0) + (Number(p.pending) || 0);
+    if (used(p) && !used(keep)) { seen.set(k, p); extra.push(keep); } else if (!used(p)) extra.push(p);
+  });
+  return extra.filter(p => !((Number(p.claimed) || 0) + (Number(p.pending) || 0)));
+}
+async function dedupePrizes() {
+  const extra = dupPrizes();
+  if (!extra.length) return toast('ไม่พบรายการซ้ำ');
+  if (!confirm(`พบรายการซ้ำ ${extra.length} รายการ (ชื่อ รอบ ผู้สนับสนุน และจำนวนเหมือนกัน และยังไม่มีผลการสุ่ม)\nลบรายการซ้ำเหล่านี้ เก็บไว้รายการละ 1 ชุด?\n\nการลบย้อนกลับไม่ได้`)) return;
+  try {
+    for (let i = 0; i < extra.length; i += 200) {
+      const b = writeBatch(db);
+      extra.slice(i, i + 200).forEach(p => { b.delete(doc(db, P('prizes'), p.id)); if (p.hasImage) b.delete(doc(db, P('prizeImages'), p.id)); });
+      await b.commit();
+    }
+    toast(`ลบรายการซ้ำ ${extra.length} รายการแล้ว`);
+  } catch (e) { showErr(e); }
 }
 
 /* ---------------- ผู้ได้รับรางวัล ---------------- */

@@ -130,7 +130,9 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="row" style="margin:10px 0 4px">
       <a class="btnlink darkbtn small" href="templates/prizes-template.xlsx" download="prizes-template.xlsx">เทมเพลตของรางวัล (Excel)</a>
       <div class="field"><label for="prFile" style="margin-top:0">นำเข้าของรางวัลจากไฟล์ Excel / CSV (แสดงให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="prFile" accept=".xlsx,.xls,.csv,.txt"></div>
+      <button class="darkbtn small" id="dedupe">ลบรายการซ้ำ</button>
     </div>
+    <p id="dupNote" class="note bad hidden"></p>
 
     <!-- เพิ่มรายการใหม่ -->
     <div class="pcard addcard" id="addCard">
@@ -261,7 +263,8 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
     <div class="tablewrap" style="flex:1;max-height:none;min-height:200px">
       <table><thead><tr><th>#</th><th>รอบ/หมวด</th><th>ชื่อรางวัล</th><th>จำนวน</th><th>ผู้สนับสนุน</th><th>รูป</th><th>สถานะ</th></tr></thead><tbody id="prImpRows"></tbody></table>
     </div>
-    <label class="check" style="margin-top:10px"><input type="checkbox" id="prImpImg" checked> ใช้รูปจากรางวัลเดิมที่ชื่อ/ยอดเงินเดียวกันให้อัตโนมัติ (เช่น รูปเงินรางวัล 500 บาท)</label>
+    <label class="check" style="margin-top:10px" id="prSkipWrap"><input type="checkbox" id="prImpSkip" checked> ข้ามรายการที่ซ้ำกับที่มีอยู่แล้ว (กันนำเข้าซ้ำ)</label>
+    <label class="check" style="margin-top:4px"><input type="checkbox" id="prImpImg" checked> ใช้รูปจากรางวัลเดิมที่ชื่อ/ยอดเงินเดียวกันให้อัตโนมัติ (เช่น รูปเงินรางวัล 500 บาท)</label>
     <p id="prImpInfo" class="note"></p>
     <div class="row" style="justify-content:flex-end;margin-top:8px">
       <button class="darkbtn" id="prImpCancel">ยกเลิก</button>

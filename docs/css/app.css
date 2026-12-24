@@ -260,3 +260,11 @@ body.bd-banner.has-backdrop:not([data-page="display"]) .wrap>.brand:first-child{
 .wgrid.multi.dense .wcard.claimed .mwho::after{content:"✓";color:var(--green);margin-left:.4vw;font-weight:800}
 .vprize.multi.dense .pname{display:none}
 .mready .mtile .mph{font-size:calc(var(--msize,2.2vw)*2.2)}
+
+/* หน้ากดสุ่ม: แท็บรอบ/หมวด + รายการเลื่อนในกรอบ */
+.cattabs{display:flex;flex-wrap:wrap;gap:6px}
+.cattabs button{border-radius:999px;padding:7px 14px;font-size:14px;background:var(--panel2);border:1px solid var(--line);color:var(--text)}
+.cattabs button.on{background:var(--gold);color:#2a1700;border-color:var(--gold);font-weight:800}
+.cattabs button .n{opacity:.75;font-weight:600;margin-left:4px;font-size:12px}
+.plscroll{max-height:calc(100vh - 300px);overflow:auto;padding-right:4px;margin-top:8px}
+@media(max-width:900px){.plscroll{max-height:none}}
