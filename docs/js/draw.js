@@ -9,7 +9,7 @@ import { decide, watchSelfClaims } from './ops.js';
 import { $, esc, toast, showErr, shuffle, uid, fmtTime, isImageData, groupLabel, DEFAULT_SETTINGS } from './ui.js';
 
 const stageRef = () => doc(db, P('stage'), 'current');
-let me = '', prizes = [], sel = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
+let me = '', prizes = [], sel = null, multi = [], mCounts = {}, mLast = {}, mReadyTimer = null, settings = { ...DEFAULT_SETTINGS }, winners = [], unsubW = null, busy = false, lastRem = null;
 const imgCache = {};
 const isGame = (p) => p && p.kind === 'game';      // รายการเกม: สุ่มผู้เล่น (คัดออกแยกจากของรางวัล)
 const remaining = (p) => Math.max(0, (Number(p.quantity) || 0) - (Number(p.claimed) || 0) - (Number(p.pending) || 0));
@@ -24,6 +24,8 @@ gate(['admin', 'controller'], 'หน้ากดสุ่ม (พิธีก�
   }, showErr);
   watchSelfClaims(c => toast('ผู้โชคดีรหัส ' + c.code + ' ยืนยันรับสิทธิ์แล้ว'));
   $('drawBtn').onclick = draw;
+  $('mDrawBtn').onclick = drawMulti;
+  $('mClear').onclick = () => { multi = []; afterMultiChange(); };
   $('claimAll').onclick = claimAll;
   $('idleBtn').onclick = () => setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).then(() => toast('จอ Display กลับหน้าต้อนรับแล้ว')).catch(showErr);
 });
@@ -39,12 +41,15 @@ function renderPrizes() {
     list.forEach(p => {
       const r = remaining(p), g = isGame(p);
       const d = document.createElement('div');
-      d.className = 'prize' + (sel === p.id ? ' sel' : '') + (r || p.pending ? '' : ' done');
-      d.innerHTML = g
+      const checked = multi.includes(p.id);
+      d.className = 'prize' + (sel === p.id ? ' sel' : '') + (checked ? ' msel' : '') + (r || p.pending ? '' : ' done');
+      d.innerHTML = (g ? '' : `<input type="checkbox" class="mchk" title="รวมในการสุ่มหลายรางวัล" ${checked ? 'checked' : ''} ${!r && !checked ? 'disabled' : ''}>`) + (g
         ? `<div class="grow"><b>🎲 ${esc(p.name)}</b><br><span class="note">ผู้เล่น ${p.quantity || 0} คน • เลือกแล้ว ${p.claimed || 0} • ยังขาด ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
           <span class="status ${r ? '' : 'ok'}">${r ? 'พร้อมสุ่ม' : 'ครบแล้ว'}</span>`
         : `<div class="grow"><b>${esc(p.name)}</b><br><span class="note">จำนวน ${p.quantity || 0} • รับแล้ว ${p.claimed || 0} • รอยืนยัน ${p.pending || 0} • เหลือ ${r}</span><br><span class="gtag">สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
-          <span class="status ${r ? '' : (p.pending ? 'warn' : 'ok')}">${r ? 'พร้อมสุ่ม' : (p.pending ? 'รอยืนยัน' : 'ครบแล้ว')}</span>`;
+          <span class="status ${r ? '' : (p.pending ? 'warn' : 'ok')}">${r ? 'พร้อมสุ่ม' : (p.pending ? 'รอยืนยัน' : 'ครบแล้ว')}</span>`);
+      const cb = d.querySelector('.mchk');
+      if (cb) cb.onclick = (e) => { e.stopPropagation(); toggleMulti(p.id, cb.checked); };
       d.onclick = () => selectPrize(p.id);
       box.appendChild(d);
     });
@@ -56,6 +61,7 @@ function renderPrizes() {
 async function selectPrize(id) {
   if (busy) return toast('กำลังสุ่มอยู่ กรุณารอสักครู่');
   const p = prizes.find(x => x.id === id); if (!p) return;
+  if (multi.length) { multi = []; $('multiPanel').classList.add('hidden'); sel = null; }   // คลิกรางวัล = กลับเป็นสุ่มทีละรางวัล
   watchPool(isGame(p) ? 'game' : 'prize');       // เริ่มฟังรายชื่อผู้มีสิทธิ์ของประเภทนี้ (ครั้งแรกเท่านั้น)
   const changed = sel !== id;
   sel = id; lastRem = null;
@@ -88,6 +94,8 @@ async function loadImg(p) {
 }
 
 function renderSel() {
+  if (multi.length) { $('noSel').classList.add('hidden'); $('selBox').classList.add('hidden'); $('selPanel').classList.add('hidden'); return renderMulti(); }
+  $('multiPanel').classList.add('hidden'); $('selPanel').classList.remove('hidden');
   const p = prizes.find(x => x.id === sel);
   $('noSel').classList.toggle('hidden', !!p); $('selBox').classList.toggle('hidden', !p);
   if (!p) { $('pendPanel').classList.add('hidden'); $('doneTPanel').classList.add('hidden'); return; }
@@ -203,6 +211,176 @@ async function draw() {
         roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me }).catch(() => {});
     }
   } finally { busy = false; renderSel(); }
+}
+
+/* ================= สุ่มหลายรางวัลพร้อมกัน ================= */
+function toggleMulti(id, on) {
+  if (busy) { toast('กำลังสุ่มอยู่ กรุณารอสักครู่'); renderPrizes(); return; }
+  multi = on ? [...new Set([...multi, id])] : multi.filter(x => x !== id);
+  afterMultiChange();
+}
+function afterMultiChange() {
+  sel = null; lastRem = null; winners = [];
+  if (unsubW) { unsubW(); unsubW = null; }
+  if (multi.length) {
+    watchPool('prize');
+    unsubW = onSnapshot(query(collection(db, P('winners')), where('prizeId', 'in', multi.slice(0, 30))), snap => {
+      winners = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => w.type !== 'game');
+      renderSel();
+    }, showErr);
+    multi.forEach(id => { const p = prizes.find(x => x.id === id); if (p) loadThumb(p); });
+  }
+  renderPrizes(); renderSel();
+  if (multi.length) pushMultiReady(0);
+  else setDoc(stageRef(), { phase: 'idle', updatedAt: serverTimestamp(), by: me }).catch(() => {});
+}
+const multiItems = () => multi.map(id => prizes.find(x => x.id === id)).filter(p => p && !isGame(p));
+function plannedCount(p) {
+  const r = remaining(p);
+  if (mLast[p.id] !== r) { mCounts[p.id] = r; mLast[p.id] = r; }   // จำนวนที่ยังขาดเปลี่ยน = ตั้งค่าเริ่มต้นใหม่
+  return Math.max(0, Math.min(r, Number(mCounts[p.id]) || 0));
+}
+async function loadThumb(p) {
+  if (!p.hasImage) return;
+  const key = p.id + ':' + (p.imageVer || 0);
+  if (!(key in imgCache)) {
+    try { const s = await getDoc(doc(db, P('prizeImages'), p.id)); imgCache[key] = s.exists() ? s.data().data : ''; } catch (e) { imgCache[key] = ''; }
+    renderSel();
+  }
+}
+function thumbOf(p) { const v = imgCache[p.id + ':' + (p.imageVer || 0)]; return isImageData(v) ? v : ''; }
+
+function renderMulti() {
+  const items = multiItems();
+  $('multiPanel').classList.remove('hidden');
+  const total = items.reduce((n, p) => n + plannedCount(p), 0);
+  $('mTitle').textContent = `${items.length} รายการ • สุ่มรวม ${total} รางวัล`;
+  $('mRows').innerHTML = items.map(p => {
+    const r = remaining(p), img = thumbOf(p);
+    return `<div class="mrow">${img ? `<img src="${img}" alt="">` : '<img alt="" style="visibility:hidden">'}
+      <div class="grow"><b>${esc(p.name)}</b><br><span class="note">เหลือ ${r} จาก ${p.quantity || 0} • รอยืนยัน ${p.pending || 0} • สิทธิ์: ${esc(groupLabel(p, settings))}</span></div>
+      <input type="number" min="0" max="${r}" value="${plannedCount(p)}" data-mc="${esc(p.id)}" ${busy ? 'disabled' : ''} aria-label="จำนวนที่จะสุ่ม ${esc(p.name)}">
+      <button class="darkbtn small" data-mrm="${esc(p.id)}" title="เอาออก">✕</button></div>`;
+  }).join('') + `<div class="mtotal"><span>รวมที่จะสุ่มรอบนี้</span><span>${total} รางวัล</span></div>`;
+  $('mRows').querySelectorAll('[data-mc]').forEach(inp => inp.onchange = () => {
+    const p = prizes.find(x => x.id === inp.dataset.mc); if (!p) return;
+    mCounts[p.id] = Math.max(0, Math.min(remaining(p), parseInt(inp.value, 10) || 0));
+    renderMulti(); pushMultiReady();
+  });
+  $('mRows').querySelectorAll('[data-mrm]').forEach(b => b.onclick = () => toggleMulti(b.dataset.mrm, false));
+  $('mHint').textContent = !total ? 'รางวัลที่เลือกครบจำนวนแล้ว หรือยังไม่ได้กำหนดจำนวน' : '';
+  $('mDrawBtn').disabled = busy || !total;
+  $('mDrawBtn').textContent = busy ? 'กำลังหมุน...' : `เริ่มหมุน • ${total} รางวัล (${items.length} รายการ)`;
+
+  // ผู้ได้รับ/รอยืนยัน ของรางวัลที่เลือก (แสดงชื่อรางวัลกำกับ)
+  const pend = winners.filter(w => w.status === 'pending').sort((a, b) => String(a.prizeName).localeCompare(String(b.prizeName), 'th') || String(a.name).localeCompare(String(b.name), 'th'));
+  const done = winners.filter(w => w.status === 'claimed');
+  const tag = (w) => `<span class="gtag">${esc(w.prizeName)}</span>`;
+  $('pendPanel').classList.toggle('hidden', !pend.length);
+  $('pendList').innerHTML = pend.map(w => `<div class="wrow"><div>${tag(w)} <b>${esc(w.name)}</b> <span class="note">${esc(w.code)}</span><br><span class="note">${esc(w.department || '')}</span></div>
+    <div class="row"><button class="okbtn small" data-claim="${esc(w.id)}">รับสิทธิ์</button><button class="danger small" data-forfeit="${esc(w.id)}">สละสิทธิ์</button></div></div>`).join('');
+  $('pendList').querySelectorAll('[data-claim]').forEach(b => b.onclick = () => decideBtn(b.dataset.claim, 'claimed', b));
+  $('pendList').querySelectorAll('[data-forfeit]').forEach(b => b.onclick = () => {
+    if (confirm('ยืนยันให้ผู้โชคดีคนนี้สละสิทธิ์? (จะไม่ได้ลุ้นรางวัลอื่นอีก)')) decideBtn(b.dataset.forfeit, 'forfeited', b);
+  });
+  $('doneTitle').textContent = 'ผู้ได้รับรางวัลแล้ว (รางวัลที่เลือก)';
+  $('doneTPanel').classList.toggle('hidden', !done.length);
+  $('doneList').innerHTML = done.map(w => `<div class="wrow"><div>${tag(w)} <b>${esc(w.name)}</b> <span class="note">${esc(w.code)} • ${esc(w.department || '')}</span></div><span class="status ok">รับสิทธิ์แล้ว</span></div>`).join('');
+}
+const itemInfo = (p, count) => ({ prizeId: p.id, prizeName: String(p.name || ''), hasImage: !!p.hasImage, imageVer: p.imageVer || 0, count });
+function pushMultiReady(delay = 400) {
+  clearTimeout(mReadyTimer);
+  mReadyTimer = setTimeout(() => {
+    if (!multi.length || busy) return;
+    const items = multiItems().map(p => itemInfo(p, plannedCount(p)));
+    setDoc(stageRef(), {
+      phase: 'ready', kind: 'multi', prizeId: '__multi', prizeName: `สุ่มรวม ${items.reduce((n, x) => n + x.count, 0)} รางวัล`,
+      items, hasImage: false, imageVer: 0, groupNames: '', roundId: null, count: 0, winners: [], pool: [], prevNames: [], updatedAt: serverTimestamp(), by: me
+    }).catch(showErr);
+  }, delay);
+}
+
+async function drawMulti() {
+  if (busy) return;
+  const items = multiItems().map(p => ({ p, n: plannedCount(p) })).filter(x => x.n > 0);
+  if (!items.length) return toast('ยังไม่มีรางวัลที่ต้องสุ่ม');
+  busy = true; clearTimeout(mReadyTimer); renderPrizes(); renderSel();
+  const roundId = uid();
+  let spinning = false;
+  try {
+    const allowedOf = (p) => (p.groups || []).length ? new Set(p.groups) : null;
+    const poolAll = shuffle((await currentPool('prize')).slice());
+    // จับคู่เบื้องต้นจากข้อมูลในเครื่อง: รางวัลที่จำกัดกลุ่มก่อน กันคนในกลุ่มนั้นถูกรางวัลอื่นใช้หมด
+    const order = [...items].sort((a, b) => ((allowedOf(a.p) ? 0 : 1) - (allowedOf(b.p) ? 0 : 1)) || ((a.p.groups || []).length - (b.p.groups || []).length));
+    const used = new Set(), plan = [];
+    for (const it of order) {
+      const allowed = allowedOf(it.p); let k = 0;
+      for (const c of poolAll) {
+        if (k >= it.n) break;
+        if (used.has(c.code) || (allowed && !allowed.has(c.group || ''))) continue;
+        used.add(c.code); plan.push({ it, code: c.code }); k++;
+      }
+    }
+    if (!plan.length) throw new Error('ไม่มีผู้มีสิทธิ์ลุ้นรางวัลที่เลือก' + (settings.requireCheckin ? ' ที่เช็คอินแล้ว' : ''));
+    const planned = (p) => plan.filter(x => x.it.p.id === p.id).length;
+    const sample = poolAll.slice(0, 80).map(x => String(x.name || ''));
+    const base = { kind: 'multi', prizeId: '__multi', hasImage: false, imageVer: 0, groupNames: '', roundId, pool: sample, prevNames: [], by: me };
+    const stageItems = items.map(x => itemInfo(x.p, planned(x.p))).filter(x => x.count > 0);
+    await setDoc(stageRef(), { ...base, prizeName: `สุ่มรวม ${plan.length} รางวัล`, items: stageItems, phase: 'spinning', count: plan.length, winners: [], updatedAt: serverTimestamp() });
+    spinning = true;
+
+    const result = await runTransaction(db, async (tx) => {
+      // อ่านทั้งหมดก่อนเขียน (กฎของ transaction)
+      const pds = await Promise.all(items.map(x => tx.get(doc(db, P('prizes'), x.p.id))));
+      const left = {}, pdata = {};
+      items.forEach((x, i) => { if (pds[i].exists()) { pdata[x.p.id] = pds[i].data(); left[x.p.id] = Math.min(x.n, remaining(pds[i].data())); } else left[x.p.id] = 0; });
+      const snaps = await Promise.all(plan.map(x => tx.get(doc(db, P('people'), x.code))));
+      const ok = (d, p) => d && !d.win && (!settings.requireCheckin || d.checkedIn === true) && (!allowedOf(p) || allowedOf(p).has(d.group || ''));
+      const taken = new Set(), out = [];
+      plan.forEach((x, i) => {
+        const s = snaps[i], p = x.it.p;
+        if (left[p.id] <= 0 || !s.exists() || !ok(s.data(), p)) return;
+        taken.add(s.id); left[p.id]--;
+        out.push({ prizeId: p.id, code: s.id, name: String(s.data().name || ''), department: String(s.data().department || '') });
+      });
+      // เติมที่ว่าง (กรณีมีคนเพิ่งได้รางวัล/ยกเลิกเช็คอิน ระหว่างนี้) จากผู้มีสิทธิ์ที่เหลือ
+      for (const it of order) {
+        const p = it.p;
+        for (const c of poolAll) {
+          if (left[p.id] <= 0) break;
+          if (used.has(c.code) || taken.has(c.code)) continue;
+          if (allowedOf(p) && !allowedOf(p).has(c.group || '')) continue;
+          used.add(c.code);
+          const s = await tx.get(doc(db, P('people'), c.code));
+          if (!s.exists() || !ok(s.data(), p)) continue;
+          taken.add(s.id); left[p.id]--;
+          out.push({ prizeId: p.id, code: s.id, name: String(s.data().name || ''), department: String(s.data().department || '') });
+        }
+      }
+      if (!out.length) throw new Error('ไม่มีผู้มีสิทธิ์เหลืออยู่');
+      const pos = Object.fromEntries(items.map((x, i) => [x.p.id, i]));
+      out.sort((a, b) => pos[a.prizeId] - pos[b.prizeId]);
+      const per = {};
+      out.forEach(w => {
+        const pd = pdata[w.prizeId]; w.prizeName = String(pd.name || '');
+        per[w.prizeId] = (per[w.prizeId] || 0) + 1;
+        tx.update(doc(db, P('people'), w.code), { win: { prizeId: w.prizeId, prizeName: w.prizeName, status: 'pending', roundId, at: serverTimestamp() } });
+        tx.set(doc(db, P('winners'), roundId + '_' + w.code), {
+          code: w.code, name: w.name, department: w.department, prizeId: w.prizeId, prizeName: w.prizeName,
+          roundId, status: 'pending', drawnAt: serverTimestamp(), drawnBy: me, decidedAt: null, decidedBy: null
+        });
+      });
+      Object.entries(per).forEach(([id, n]) => tx.update(doc(db, P('prizes'), id), { pending: (Number(pdata[id].pending) || 0) + n }));
+      const revItems = items.filter(x => per[x.p.id]).map(x => itemInfo(x.p, per[x.p.id]));
+      tx.set(stageRef(), { ...base, prizeName: `สุ่มรวม ${out.length} รางวัล`, items: revItems, phase: 'revealed', count: out.length,
+        winners: out.map(w => ({ ...w, status: 'pending' })), updatedAt: serverTimestamp() });
+      return { out, short: items.reduce((n, x) => n + x.n, 0) - out.length };
+    });
+    toast(`สุ่มได้ ${result.out.length} คน` + (result.short ? ` (ผู้มีสิทธิ์ไม่พอ ขาด ${result.short})` : '') + ' • รอผู้โชคดียืนยันรับสิทธิ์');
+  } catch (e) {
+    showErr(e);
+    if (spinning) { busy = false; pushMultiReady(0); }
+  } finally { busy = false; renderPrizes(); renderSel(); }
 }
 
 async function decideBtn(winnerId, status, btn) {

@@ -18,11 +18,19 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
   <div class="cols">
     <div class="panel">
       <h2>1. เลือกรางวัล</h2>
-      <p class="note">เมื่อเลือก จอ Display จะแสดงรูปและชื่อรางวัลทันที</p>
+      <p class="note">คลิกที่รางวัล = สุ่มทีละรางวัล • <b>ติ๊กช่อง ☐ หน้ารางวัล</b> = สุ่มหลายรางวัลพร้อมกันในการหมุนครั้งเดียว • จอ Display จะแสดงรางวัลที่เลือกทันที</p>
       <div id="prizeList" class="plist"><p class="muted">กำลังโหลด...</p></div>
     </div>
 
     <div>
+      <div class="panel hidden" id="multiPanel">
+        <div class="row between"><div><div class="muted">สุ่มหลายรางวัลพร้อมกัน</div><h2 id="mTitle" style="font-size:26px;color:var(--gold2);margin:2px 0"></h2></div><button class="darkbtn small" id="mClear">ยกเลิกการเลือก</button></div>
+        <p class="note">กำหนดจำนวนที่จะสุ่มของแต่ละรางวัลในรอบนี้ (ค่าเริ่มต้น = จำนวนที่ยังขาด) • ระบบจะจับคู่ผู้โชคดีกับรางวัลแบบสุ่ม ตามสิทธิ์กลุ่มของแต่ละรางวัล</p>
+        <div id="mRows"></div>
+        <p id="mHint" class="note bad"></p>
+        <button id="mDrawBtn" class="gold bigbtn" style="margin-top:10px" disabled>เริ่มหมุน</button>
+      </div>
+
       <div class="panel" id="selPanel">
         <p class="muted" id="noSel">กรุณาเลือกรางวัลทางซ้าย</p>
         <div id="selBox" class="hidden">
