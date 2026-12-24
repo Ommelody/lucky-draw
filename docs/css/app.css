@@ -299,3 +299,7 @@ body.bd-banner.has-backdrop .vrules{background:color-mix(in srgb,var(--bg) 78%,t
 body.bd-banner.has-backdrop .vrules .rtitle{font-size:clamp(26px,3vw,60px)}
 body.bd-banner.has-backdrop .vrules .rart{display:none}
 body.bd-banner.has-backdrop .vrules .rbody{grid-template-columns:1fr;margin-top:.6vw}
+
+.wgrid.multi .mimg,.mready .mtile .mimg{max-height:var(--mimgmax,none)}
+.mready .mtile .mimg{width:100%}
+.wgrid.multi .wname{text-wrap:balance}

@@ -160,7 +160,10 @@ function multiCard(it, w) {
 function renderReadyTiles(s) {
   const items = s.items || [], box = $('mReady');
   const n = items.length;
-  box.style.setProperty('--cols', n <= 1 ? 1 : n <= 2 ? 2 : n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 3 : n <= 8 ? 4 : 5);
+  const rc = n <= 1 ? 1 : n <= 2 ? 2 : n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 3 : n <= 8 ? 4 : 5, rows = Math.max(1, Math.ceil(n / rc));
+  box.style.setProperty('--cols', rc);
+  // รูปไม่สูงเกินจอ: แบ่งความสูงที่เหลือ (หลังหัวข้อ) ตามจำนวนแถว
+  box.style.setProperty('--mimgmax', `max(70px, calc((100vh - 470px) / ${rows} - 7vw))`);
   box.style.setProperty('--msize', n <= 2 ? 'clamp(24px,3vw,52px)' : n <= 4 ? 'clamp(20px,2.3vw,40px)' : 'clamp(16px,1.7vw,30px)');
   box.style.maxWidth = n <= 1 ? '40vw' : n <= 2 ? '64vw' : '';
   box.style.margin = n <= 2 ? '2vw auto 0' : '';
@@ -176,9 +179,10 @@ function sizeGrid(n, multi = false) {
     const dense = n > 40;   // มากกว่า 40 คน = แบบแถว "รางวัล | ชื่อ" ให้พอดีจอ
     const cols = dense ? (n <= 60 ? 3 : n <= 100 ? 5 : n <= 150 ? 6 : 7) : n <= 5 ? n : n <= 10 ? 5 : n <= 24 ? 6 : 8;
     const size = dense ? (n <= 60 ? 'clamp(12px,1.25vw,22px)' : n <= 100 ? 'clamp(11px,1vw,18px)' : 'clamp(10px,.85vw,15px)')
-      : n <= 1 ? 'clamp(36px,5vw,90px)' : n <= 3 ? 'clamp(26px,3vw,54px)' : n <= 5 ? 'clamp(20px,2.3vw,40px)' : n <= 10 ? 'clamp(16px,1.8vw,32px)' : n <= 24 ? 'clamp(14px,1.5vw,26px)' : 'clamp(12px,1.15vw,20px)';
+      : n <= 1 ? 'clamp(28px,3.4vw,64px)' : n <= 3 ? 'clamp(22px,2.5vw,46px)' : n <= 5 ? 'clamp(18px,2.1vw,38px)' : n <= 10 ? 'clamp(16px,1.8vw,32px)' : n <= 24 ? 'clamp(14px,1.5vw,26px)' : 'clamp(12px,1.15vw,20px)';
     g.classList.toggle('dense', dense); $('vPrize').classList.toggle('dense', dense);
     g.style.setProperty('--cols', cols); g.style.setProperty('--wsize', size);
+    g.style.setProperty('--mimgmax', `max(60px, calc((100vh - 400px) / ${Math.max(1, Math.ceil(n / cols))} - 12vw))`);
     g.style.setProperty('--mratio', n <= 5 ? '4/3' : n <= 10 ? '16/10' : '2/1');
     g.style.maxWidth = n <= 1 ? '42vw' : n <= 2 ? '64vw' : n <= 3 ? '82vw' : '';
     g.style.marginLeft = g.style.marginRight = n <= 3 ? 'auto' : '';
