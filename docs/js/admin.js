@@ -128,20 +128,29 @@ async function refreshCounts() {
 function renderStats() {
   if (!peopleLoaded) {
     const k = counts || {}, v = (x) => x == null ? '…' : x;
-    const totalPrize = prizes.reduce((s, p) => s + (Number(p.quantity) || 0), 0);
-    $('stats').innerHTML = `<div class="stat">รายชื่อทั้งหมด<b>${v(k.total)}</b></div><div class="stat">เช็คอินแล้ว<b>${v(k.checked)}</b></div>
+      $('stats').innerHTML = `<div class="stat">รายชื่อทั้งหมด<b>${v(k.total)}</b></div><div class="stat">เช็คอินแล้ว<b>${v(k.checked)}</b></div>
       <div class="stat">ยังมีสิทธิ์ลุ้น<b>${v(k.eligible)}</b></div><div class="stat">รับรางวัลแล้ว<b>${v(k.won)}</b>${k.pend ? `<span class="note">รอยืนยัน ${k.pend}</span>` : ''}</div>
-      <div class="stat">รางวัลทั้งหมด<b>${totalPrize}</b></div>`;
+      ${prizeStatsHtml()}`;
     return;
   }
   const checked = people.filter(p => p.checkedIn).length;
   const won = people.filter(p => p.win && p.win.status === 'claimed').length;
   const pend = people.filter(p => p.win && p.win.status === 'pending').length;
   const eligible = people.filter(p => !p.win && (!settings.requireCheckin || p.checkedIn)).length;
-  const totalPrize = prizes.reduce((s, p) => s + (Number(p.quantity) || 0), 0);
   $('stats').innerHTML = `<div class="stat">รายชื่อทั้งหมด<b>${people.length}</b></div><div class="stat">เช็คอินแล้ว<b>${checked}</b></div>
     <div class="stat">ยังมีสิทธิ์ลุ้น<b>${eligible}</b></div><div class="stat">รับรางวัลแล้ว<b>${won}</b>${pend ? `<span class="note">รอยืนยัน ${pend}</span>` : ''}</div>
-    <div class="stat">รางวัลทั้งหมด<b>${totalPrize}</b></div>`;
+    ${prizeStatsHtml()}`;
+}
+/** การ์ดรางวัลทั้งหมด + รางวัลคงเหลือ (ยังไม่ได้สุ่ม ไม่นับรอยืนยัน) แยกตามรอบ/หมวด */
+function prizeStatsHtml() {
+  const items = prizes.filter(p => p.kind !== 'game');
+  const q = (p) => Number(p.quantity) || 0, left = (p) => Math.max(0, q(p) - (Number(p.claimed) || 0) - (Number(p.pending) || 0));
+  const total = items.reduce((s, p) => s + q(p), 0), remain = items.reduce((s, p) => s + left(p), 0);
+  const pct = total ? Math.round(((total - remain) / total) * 100) : 0;
+  const cats = [...new Set(items.map(p => p.category || ''))];
+  const byCat = (cats.some(Boolean) ? cats : []).map(c => { const l = items.filter(p => (p.category || '') === c); return `${esc(c || 'อื่น ๆ')} ${l.reduce((s, p) => s + left(p), 0)}/${l.reduce((s, p) => s + q(p), 0)}`; }).join(' • ');
+  return `<div class="stat">รางวัลทั้งหมด<b>${total}</b></div>
+    <div class="stat stat-left">รางวัลคงเหลือ<b>${remain}</b><div class="sbar" title="สุ่มไปแล้ว ${pct}%"><i style="width:${pct}%"></i></div><span class="note">${byCat || `สุ่มไปแล้ว ${total - remain} (${pct}%)`}</span></div>`;
 }
 
 /* ---------------- ตั้งค่า ---------------- */

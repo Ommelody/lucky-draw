@@ -303,3 +303,7 @@ body.bd-banner.has-backdrop .vrules .rbody{grid-template-columns:1fr;margin-top:
 .wgrid.multi .mimg,.mready .mtile .mimg{max-height:var(--mimgmax,none)}
 .mready .mtile .mimg{width:100%}
 .wgrid.multi .wname{text-wrap:balance}
+
+.stat-left b{color:var(--green,#5bd18a)}
+.sbar{height:6px;border-radius:99px;background:var(--line);margin:6px auto 4px;max-width:180px;overflow:hidden}
+.sbar i{display:block;height:100%;background:var(--gold)}
