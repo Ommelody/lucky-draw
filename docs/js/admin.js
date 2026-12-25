@@ -72,6 +72,7 @@ gate(['admin'], 'สำหรับผู้ดูแลระบบ', ({ email,
   $('prImpCancel').onclick = () => { $('prModal').classList.add('hidden'); prImp = null; };
   $('prImpConfirm').onclick = confirmPrizes;
   $('dedupe').onclick = dedupePrizes;
+  $('imgBulk').onchange = bulkImages;
   $('prModal').addEventListener('click', (e) => { if (e.target === $('prModal')) { $('prModal').classList.add('hidden'); prImp = null; } });
   bindSeg($('nKindSeg'), (k) => { $('nKind').value = k; $('nQtyLbl').textContent = k === 'game' ? 'จำนวนผู้เล่น' : 'จำนวนรางวัล'; });
   $('nImg').onchange = () => { const f = $('nImg').files[0]; if (!f) return; $('nImgPrev').src = URL.createObjectURL(f); $('nImgPrev').classList.remove('hidden'); };
@@ -790,6 +791,35 @@ async function dedupePrizes() {
       await b.commit();
     }
     toast(`ลบรายการซ้ำ ${extra.length} รายการแล้ว`);
+  } catch (e) { showErr(e); }
+}
+
+/** อัปโหลดรูปหลายรูป: จับคู่ชื่อไฟล์ (ไม่รวมนามสกุล) กับชื่อรางวัล */
+async function bulkImages() {
+  const files = [...$('imgBulk').files]; $('imgBulk').value = '';
+  if (!files.length) return;
+  const onlyMissing = $('imgBulkMissing').checked;
+  const plan = [], miss = [];
+  files.forEach(f => {
+    const key = nameKey(f.name.replace(/\.[^.]+$/, '').normalize('NFC'));
+    const ps = prizes.filter(p => nameKey(String(p.name).normalize('NFC')) === key && (!onlyMissing || !p.hasImage));
+    if (ps.length) plan.push({ f, ps }); else if (!prizes.some(p => nameKey(String(p.name).normalize('NFC')) === key)) miss.push(f.name);
+  });
+  const nP = plan.reduce((n, x) => n + x.ps.length, 0);
+  if (!nP) return toast(miss.length ? 'ไม่พบรางวัลที่ชื่อตรงกับชื่อไฟล์' : 'ทุกรางวัลที่ตรงกันมีรูปแล้ว');
+  if (!confirm(`ใส่รูป ${plan.length} ไฟล์ ให้รางวัล ${nP} รายการ${onlyMissing ? ' (เฉพาะที่ยังไม่มีรูป)' : ' (รูปเดิมจะถูกแทนที่)'}` +
+    (miss.length ? `\n\nไฟล์ที่ไม่ตรงกับชื่อรางวัลใด (${miss.length}): ${miss.slice(0, 8).join(', ')}${miss.length > 8 ? ' …' : ''}` : '') + '\n\nดำเนินการต่อ?')) return;
+  let done = 0;
+  try {
+    for (const x of plan) {
+      const data = await resizeImage(x.f);
+      const b = writeBatch(db), ver = Date.now();
+      x.ps.forEach(p => { b.set(doc(db, P('prizeImages'), p.id), { data }); b.update(doc(db, P('prizes'), p.id), { hasImage: true, imageVer: ver }); });
+      await b.commit();
+      done += x.ps.length;
+      toast(`กำลังใส่รูป ${done}/${nP}...`);
+    }
+    toast(`ใส่รูปให้รางวัล ${done} รายการแล้ว`);
   } catch (e) { showErr(e); }
 }
 

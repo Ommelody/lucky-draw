@@ -134,6 +134,10 @@ window.addEventListener('unhandledrejection',function(e){var r=e.reason||{};show
       <div class="field"><label for="prFile" style="margin-top:0">นำเข้าของรางวัลจากไฟล์ Excel / CSV (แสดงให้ตรวจสอบก่อนนำเข้า)</label><input type="file" id="prFile" accept=".xlsx,.xls,.csv,.txt"></div>
       <button class="darkbtn small" id="dedupe">ลบรายการซ้ำ</button>
     </div>
+    <div class="row" style="margin:6px 0 4px">
+      <div class="field"><label for="imgBulk" style="margin-top:0">อัปโหลดรูปรางวัลหลายรูปพร้อมกัน (ชื่อไฟล์ = ชื่อรางวัล เช่น "พัดลม 16 นิ้ว.jpg" → ใส่ให้ทุกรางวัลชื่อนี้ทุกรอบ)</label><input type="file" id="imgBulk" accept="image/*" multiple></div>
+      <label class="check" style="margin:0"><input type="checkbox" id="imgBulkMissing"> เฉพาะรางวัลที่ยังไม่มีรูป</label>
+    </div>
     <p id="dupNote" class="note bad hidden"></p>
 
     <!-- เพิ่มรายการใหม่ -->
